@@ -21,17 +21,14 @@ pub fn print_logo() {
 
     #[cfg(feature = "colors")]
     {
-        // Create a rainbow gradient from red to violet
-        let total_chars: usize = logo_lines.iter().map(|l| l.len()).sum();
-        let mut char_count = 0;
-
-        for line in logo_lines {
+        for (y, line) in logo_lines.iter().enumerate() {
             let mut colored_line = String::new();
-            for ch in line.chars() {
-                let ratio = char_count as f32 / total_chars as f32;
+            for (x, ch) in line.chars().enumerate() {
+                let x = x as f32 / line.len() as f32;
+                let y = y as f32 / logo_lines.len() as f32;
+                let ratio = hue_from_position(x, y, 5.0, 0.8);
                 let color = rainbow_gradient(ratio);
                 colored_line.push_str(&format!("{}", ch.color(Rgb(color.0, color.1, color.2))));
-                char_count += 1;
             }
             println!("{}", colored_line);
         }
@@ -41,9 +38,18 @@ pub fn print_logo() {
 }
 
 #[cfg(feature = "colors")]
+fn hue_from_position(x: f32, y: f32, rotation: f32, frequency: f32) -> f32 {
+    let rads = rotation.to_radians();
+    (x * rads.cos() + y * rads.sin()) * frequency
+}
+
+#[cfg(feature = "colors")]
 fn rainbow_gradient(ratio: f32) -> (u8, u8, u8) {
     // Create a smooth rainbow gradient
-    let hue = ratio * 360.0;
+    let mut hue = ratio * 360.0;
+    while hue > 360.0 {
+        hue -= 360.0;
+    }
     hsv_to_rgb(hue, 1.0, 1.0)
 }
 
