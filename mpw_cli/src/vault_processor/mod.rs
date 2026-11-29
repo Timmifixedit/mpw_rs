@@ -30,6 +30,8 @@ use rustyline::Context;
 use rustyline::completion::Completer;
 use secure_release::{Release, Secure};
 use secure_string::SecureString;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Debug, Subcommand)]
 enum VaultCommand {
@@ -69,19 +71,20 @@ impl Handler for VaultCommand {
         self,
         vault: &mut Vault,
         clipboard: Option<&mut Clipboard>,
+        cancel_token: &AtomicBool,
     ) -> (VaultState, Followup) {
         match self {
-            VaultCommand::Get(args) => args.handle(vault, clipboard),
-            VaultCommand::Add(args) => args.handle(vault, clipboard),
-            VaultCommand::List(args) => args.handle(vault, clipboard),
-            VaultCommand::Remove(args) => args.handle(vault, clipboard),
-            VaultCommand::ChangePw(args) => args.handle(vault, clipboard),
-            VaultCommand::Enc(args) => args.handle(vault, clipboard),
-            VaultCommand::Dec(args) => args.handle(vault, clipboard),
-            VaultCommand::Sec(args) => args.handle(vault, clipboard),
-            VaultCommand::Release(args) => args.handle(vault, clipboard),
-            VaultCommand::Move(args) => args.handle(vault, clipboard),
-            VaultCommand::Lock(args) => args.handle(vault, clipboard),
+            VaultCommand::Get(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::Add(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::List(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::Remove(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::ChangePw(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::Enc(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::Dec(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::Sec(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::Release(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::Move(args) => args.handle(vault, clipboard, cancel_token),
+            VaultCommand::Lock(args) => args.handle(vault, clipboard, cancel_token),
         }
     }
 }
@@ -91,8 +94,9 @@ impl Handler for VaultCli {
         self,
         vault: &mut Vault,
         clipboard: Option<&mut Clipboard>,
+        cancel_token: &AtomicBool,
     ) -> (VaultState, Followup) {
-        self.cmd.handle(vault, clipboard)
+        self.cmd.handle(vault, clipboard, cancel_token)
     }
 }
 
@@ -110,10 +114,11 @@ pub struct VaultProcessor {
     process_raw: Option<RawHandler>,
     process_secret: Option<SecretHandler>,
     clipboard: Option<Clipboard>,
+    cancel_token: Arc<AtomicBool>,
 }
 
 impl VaultProcessor {
-    pub fn new(vault: Vault) -> VaultProcessor {
+    pub fn new(vault: Vault, cancel_token: Arc<AtomicBool>) -> VaultProcessor {
         let state;
         let secret_handler: Option<SecretHandler>;
         if vault.is_locked() {
@@ -134,6 +139,7 @@ impl VaultProcessor {
             process_raw: None,
             process_secret: secret_handler,
             clipboard: cb.ok(),
+            cancel_token,
         }
     }
 
@@ -188,7 +194,11 @@ impl cp::CommandProcessor for VaultProcessor {
             }
         };
 
-        let (state, followup) = parsed.handle(&mut self.vault, self.clipboard.as_mut());
+        let (state, followup) = parsed.handle(
+            &mut self.vault,
+            self.clipboard.as_mut(),
+            self.cancel_token.as_ref(),
+        );
         self.state = state;
         self.set_followup(followup);
     }
@@ -232,7 +242,11 @@ impl cp::CommandProcessor for VaultProcessor {
     }
 
     fn handle_shutdown(&mut self) {
-        let (state, followup) = Lock {}.handle(&mut self.vault, self.clipboard.as_mut());
+        let (state, followup) = Lock {}.handle(
+            &mut self.vault,
+            self.clipboard.as_mut(),
+            self.cancel_token.as_ref(),
+        );
         self.state = state;
         self.set_followup(followup);
     }

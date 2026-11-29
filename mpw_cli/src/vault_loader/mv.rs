@@ -7,6 +7,8 @@ use mpw_core::path_manager::Search;
 use mpw_core::path_manager::{PathManager, PathManagerError};
 use rustyline::Context;
 use rustyline::completion::Completer;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 pub struct MoveCompleter<'e> {
     entries: &'e PathManager,
@@ -52,7 +54,7 @@ pub struct Move {
 }
 
 impl Handler for Move {
-    fn handle(self, entries: &mut PathManager) -> (LoaderState, Followup) {
+    fn handle(self, entries: &mut PathManager, _: &Arc<AtomicBool>) -> (LoaderState, Followup) {
         print_if_error!({
             let path = entries
                 .get(&self.source)

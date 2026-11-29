@@ -6,6 +6,7 @@ use mpw_core::path_manager::Search;
 use mpw_core::vault::Vault;
 use rustyline::Context;
 use rustyline::completion::{Completer, extract_word};
+use std::sync::atomic::AtomicBool;
 
 pub struct RemoveCompleter<'v> {
     vault: &'v Vault,
@@ -43,7 +44,12 @@ pub struct Remove {
 }
 
 impl Handler for Remove {
-    fn handle(self, vault: &mut Vault, _: Option<&mut Clipboard>) -> (VaultState, Followup) {
+    fn handle(
+        self,
+        vault: &mut Vault,
+        _: Option<&mut Clipboard>,
+        _: &AtomicBool,
+    ) -> (VaultState, Followup) {
         let remove = move |vlt: &mut Vault| {
             for name in self.names {
                 vlt.delete_password(&name).map_or_else(

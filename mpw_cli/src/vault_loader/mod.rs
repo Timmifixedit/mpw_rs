@@ -24,6 +24,8 @@ use rustyline::completion::Completer;
 use secure_string::SecureString;
 use std::fmt::{Display, Formatter};
 use std::io::Write;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 pub enum LoaderState {
     Select,
@@ -63,20 +65,28 @@ struct LoaderCli {
 }
 
 impl Handler for LoaderCommand {
-    fn handle(self, entries: &mut PathManager) -> (LoaderState, Followup) {
+    fn handle(
+        self,
+        entries: &mut PathManager,
+        cancel_token: &Arc<AtomicBool>,
+    ) -> (LoaderState, Followup) {
         match self {
-            LoaderCommand::Add(args) => args.handle(entries),
-            LoaderCommand::Remove(args) => args.handle(entries),
-            LoaderCommand::List(args) => args.handle(entries),
-            LoaderCommand::Load(args) => args.handle(entries),
-            LoaderCommand::Move(args) => args.handle(entries),
+            LoaderCommand::Add(args) => args.handle(entries, cancel_token),
+            LoaderCommand::Remove(args) => args.handle(entries, cancel_token),
+            LoaderCommand::List(args) => args.handle(entries, cancel_token),
+            LoaderCommand::Load(args) => args.handle(entries, cancel_token),
+            LoaderCommand::Move(args) => args.handle(entries, cancel_token),
         }
     }
 }
 
 impl Handler for LoaderCli {
-    fn handle(self, entries: &mut PathManager) -> (LoaderState, Followup) {
-        self.cmd.handle(entries)
+    fn handle(
+        self,
+        entries: &mut PathManager,
+        cancel_token: &Arc<AtomicBool>,
+    ) -> (LoaderState, Followup) {
+        self.cmd.handle(entries, cancel_token)
     }
 }
 
@@ -84,6 +94,7 @@ pub struct VaultLoader {
     entries: PathManager,
     process_secret: Option<SecretHandler>,
     state: LoaderState,
+    cancel_token: Arc<AtomicBool>,
 }
 
 impl VaultLoader {
@@ -98,7 +109,7 @@ impl VaultLoader {
 }
 
 impl VaultLoader {
-    pub fn new() -> VaultLoader {
+    pub fn new(cancel_token: Arc<AtomicBool>) -> VaultLoader {
         let mut entries = get_config_path().map_or_else(
             |err| {
                 eprintln!(
@@ -118,7 +129,7 @@ impl VaultLoader {
         let mut secret_handler = Followup::None;
         if let Some(default_vault) = entries.get_default() {
             let load = Load::new(default_vault);
-            (state, secret_handler) = load.handle(&mut entries);
+            (state, secret_handler) = load.handle(&mut entries, &cancel_token);
         }
 
         VaultLoader {
@@ -128,6 +139,7 @@ impl VaultLoader {
                 Followup::None => None,
             },
             state,
+            cancel_token,
         }
     }
 }
@@ -196,7 +208,7 @@ impl CommandProcessor for VaultLoader {
             }
         };
 
-        let (state, followup) = parsed.handle(&mut self.entries);
+        let (state, followup) = parsed.handle(&mut self.entries, &self.cancel_token);
         self.state = state;
         self.set_followup(followup);
     }

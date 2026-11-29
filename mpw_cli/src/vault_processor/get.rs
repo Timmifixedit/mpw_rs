@@ -6,6 +6,7 @@ use mpw_core::path_manager::Search;
 use mpw_core::vault::Vault;
 use rustyline::Context;
 use rustyline::completion::{Completer, extract_word};
+use std::sync::atomic::AtomicBool;
 
 pub struct GetCompleter<'v> {
     vault: &'v Vault,
@@ -42,7 +43,12 @@ pub struct Get {
 }
 
 impl Handler for Get {
-    fn handle(self, vault: &mut Vault, clipboard: Option<&mut Clipboard>) -> (VaultState, Followup) {
+    fn handle(
+        self,
+        vault: &mut Vault,
+        clipboard: Option<&mut Clipboard>,
+        _: &AtomicBool,
+    ) -> (VaultState, Followup) {
         vault.retrieve_password(&self.name).map_or_else(
             |e| println!("{}", e.to_string()),
             |(pw, login)| {

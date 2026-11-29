@@ -8,6 +8,7 @@ use mpw_core::vault::PasswordError;
 use mpw_core::vault::{Vault, VaultError};
 use rustyline::completion::{Completer, extract_word};
 use std::num::NonZeroU32;
+use std::sync::atomic::AtomicBool;
 
 pub struct AddCompleter<'v> {
     vault: &'v Vault,
@@ -60,7 +61,12 @@ pub struct Add {
 }
 
 impl Handler for Add {
-    fn handle(self, vault: &mut Vault, _: Option<&mut Clipboard>) -> (VaultState, Followup) {
+    fn handle(
+        self,
+        vault: &mut Vault,
+        _: Option<&mut Clipboard>,
+        _: &AtomicBool,
+    ) -> (VaultState, Followup) {
         let result: Result<_, VaultError> = (|| {
             let exists = vault.list_passwords(Search::None)?.contains(&self.name);
             if exists && !self.overwrite {
@@ -88,13 +94,8 @@ impl Handler for Add {
             let followup = Followup::Secret(Box::new(move |vlt, pw| {
                 println!(
                     "{}",
-                    vlt.write_password(
-                        self.name.as_str(),
-                        pw,
-                        self.login,
-                        self.overwrite,
-                    )
-                    .map_or_else(|e| e.to_string(), |_| success_msg)
+                    vlt.write_password(self.name.as_str(), pw, self.login, self.overwrite,)
+                        .map_or_else(|e| e.to_string(), |_| success_msg)
                 );
                 (VaultState::Unlocked, Followup::None)
             }));

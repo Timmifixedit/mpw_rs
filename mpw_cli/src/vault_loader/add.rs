@@ -8,6 +8,8 @@ use mpw_core::path_manager::{PathManager, Search};
 use rustyline::Context;
 use rustyline::completion::{Completer, extract_word};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 pub struct AddCompleter<'e> {
     file_completer: FilenameCompleter,
@@ -74,7 +76,7 @@ pub struct Add {
 }
 
 impl Handler for Add {
-    fn handle(self, entries: &mut PathManager) -> (LoaderState, Followup) {
+    fn handle(self, entries: &mut PathManager, _: &Arc<AtomicBool>) -> (LoaderState, Followup) {
         if self.overwrite {
             print_if_error!({
                 if let Some(path) = self.path {

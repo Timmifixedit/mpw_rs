@@ -3,6 +3,8 @@ use crate::vault_loader::handler::{Followup, Handler};
 use clap::Args;
 use mpw_core::path_manager::PathManager;
 use mpw_core::path_manager::Search;
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Debug, Args)]
 #[command(about = "list known vaults", long_about = None)]
@@ -15,7 +17,7 @@ pub struct List {
 }
 
 impl Handler for List {
-    fn handle(self, entries: &mut PathManager) -> (LoaderState, Followup) {
+    fn handle(self, entries: &mut PathManager, _: &Arc<AtomicBool>) -> (LoaderState, Followup) {
         let content = entries.list_entries(
             self.path,
             self.search

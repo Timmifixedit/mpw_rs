@@ -9,6 +9,8 @@ use mpw_core::vault::{FatalError, Vault, VaultError};
 use rustyline::Context;
 use rustyline::completion::{Completer, extract_word};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 pub struct LoadCompleter<'e> {
     entries: &'e PathManager,
@@ -64,7 +66,7 @@ impl Load {
     }
 }
 
-fn create_new_vault(path: PathBuf) -> (LoaderState, Followup) {
+fn create_new_vault(path: PathBuf, cancel_token: Arc<AtomicBool>) -> (LoaderState, Followup) {
     let try_unlock = |mut vault: Vault, pw| -> (LoaderState, Followup) {
         vault.unlock(pw).map_or_else(
             |e| {
@@ -72,7 +74,7 @@ fn create_new_vault(path: PathBuf) -> (LoaderState, Followup) {
                 (LoaderState::Select, Followup::None)
             },
             |_| {
-                let vp = VaultProcessor::new(vault);
+                let vp = VaultProcessor::new(vault, cancel_token);
                 println!("Successfully created a new vault. Vault is now unlocked.");
                 (LoaderState::Loaded(vp), Followup::None)
             },
@@ -110,7 +112,11 @@ fn create_new_vault(path: PathBuf) -> (LoaderState, Followup) {
 }
 
 impl Handler for Load {
-    fn handle(self, entries: &mut PathManager) -> (LoaderState, Followup) {
+    fn handle(
+        self,
+        entries: &mut PathManager,
+        cancel_token: &Arc<AtomicBool>,
+    ) -> (LoaderState, Followup) {
         let path = if self.path {
             Path::new(&self.name)
         } else {
@@ -124,17 +130,19 @@ impl Handler for Load {
             path
         };
 
+        let cancel_token = cancel_token.clone();
+        let cancel_token1 = cancel_token.clone();
         Vault::load(path.to_owned()).map_or_else(
             |e| {
                 if let VaultError::Fatal(FatalError::VaultFileNotFound(_)) = &e {
-                    create_new_vault(path.to_owned())
+                    create_new_vault(path.to_owned(), cancel_token)
                 } else {
                     println!("Error loading vault: {}", e);
                     (LoaderState::Select, Followup::None)
                 }
             },
             |vault| {
-                let vp = VaultProcessor::new(vault);
+                let vp = VaultProcessor::new(vault, cancel_token1);
                 println!(
                     "Loaded vault {}{}",
                     if self.path { "at " } else { "" },

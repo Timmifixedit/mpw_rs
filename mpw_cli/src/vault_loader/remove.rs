@@ -5,6 +5,8 @@ use mpw_core::path_manager::PathManager;
 use mpw_core::path_manager::Search;
 use rustyline::Context;
 use rustyline::completion::{Completer, extract_word};
+use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 
 pub struct RemoveCompleter<'e> {
     entries: &'e PathManager,
@@ -45,7 +47,7 @@ pub struct Remove {
 }
 
 impl Handler for Remove {
-    fn handle(self, entries: &mut PathManager) -> (LoaderState, Followup) {
+    fn handle(self, entries: &mut PathManager, _: &Arc<AtomicBool>) -> (LoaderState, Followup) {
         for name in self.name {
             entries.remove(&name);
         }

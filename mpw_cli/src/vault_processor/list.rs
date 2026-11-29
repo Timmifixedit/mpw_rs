@@ -4,6 +4,7 @@ use arboard::Clipboard;
 use clap::Args;
 use mpw_core::path_manager::Search;
 use mpw_core::vault::Vault;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Debug, Args)]
 #[command(about = "list all passwords / files", long_about = None)]
@@ -19,7 +20,12 @@ pub struct List {
 }
 
 impl Handler for List {
-    fn handle(self, vault: &mut Vault, _: Option<&mut Clipboard>) -> (VaultState, Followup) {
+    fn handle(
+        self,
+        vault: &mut Vault,
+        _: Option<&mut Clipboard>,
+        _: &AtomicBool,
+    ) -> (VaultState, Followup) {
         let mut entries;
         let search = self
             .search

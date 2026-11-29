@@ -8,6 +8,7 @@ use mpw_core::path_manager::Search;
 use mpw_core::vault::Vault;
 use rustyline::Context;
 use rustyline::completion::Completer;
+use std::sync::atomic::AtomicBool;
 
 pub struct MoveCompleter<'v> {
     vault: &'v Vault,
@@ -55,7 +56,12 @@ pub struct Move {
 }
 
 impl Handler for Move {
-    fn handle(self, vault: &mut Vault, _: Option<&mut Clipboard>) -> (VaultState, Followup) {
+    fn handle(
+        self,
+        vault: &mut Vault,
+        _: Option<&mut Clipboard>,
+        _: &AtomicBool,
+    ) -> (VaultState, Followup) {
         print_if_error!(if self.file {
             vault.rename_fs_entry(&self.source, self.destination)
         } else {

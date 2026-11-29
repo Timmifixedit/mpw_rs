@@ -9,6 +9,7 @@ use mpw_core::vault::{Vault, VaultError};
 use secure_string::SecureString;
 use std::path::Path;
 use std::process::exit;
+use std::sync::atomic::AtomicBool;
 
 #[derive(Debug, Args)]
 #[command(about = "lock the vault", long_about = None)]
@@ -61,6 +62,7 @@ impl Handler for Lock {
         self,
         vault: &mut Vault,
         clipboard: Option<&mut Clipboard>,
+        _: &AtomicBool,
     ) -> (VaultState, Followup) {
         if clipboard.is_some()
             && let Err(err) = clipboard.unwrap().clear()

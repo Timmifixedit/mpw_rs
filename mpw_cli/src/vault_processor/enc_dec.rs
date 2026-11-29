@@ -11,6 +11,7 @@ use mpw_core::vault::{Vault, VaultError, VaultErrorStack};
 use rustyline::Context;
 use rustyline::completion::{Completer, extract_word};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 
 pub struct EncDecCompleter<'v> {
     vault: &'v Vault,
@@ -134,16 +135,31 @@ pub fn print_error(err: VaultErrorStack, verbose: Verbosity) {
 }
 
 trait FsHandler {
-    fn process_file(&self, vault: &mut Vault, path: &Path) -> Result<(), VaultErrorStack>;
-    fn process_dir(&self, vault: &mut Vault, path: &Path) -> Result<(), VaultErrorStack>;
-    fn process_name(&self, vault: &mut Vault, name: &str) -> Result<(), VaultErrorStack>;
+    fn process_file(
+        &self,
+        vault: &mut Vault,
+        path: &Path,
+        cancel_token: &AtomicBool,
+    ) -> Result<(), VaultErrorStack>;
+    fn process_dir(
+        &self,
+        vault: &mut Vault,
+        path: &Path,
+        cancel_token: &AtomicBool,
+    ) -> Result<(), VaultErrorStack>;
+    fn process_name(
+        &self,
+        vault: &mut Vault,
+        name: &str,
+        cancel_token: &AtomicBool,
+    ) -> Result<(), VaultErrorStack>;
     fn get_names(&self) -> &[String];
     fn is_path(&self) -> bool;
     fn get_verbosity(&self) -> Verbosity;
     fn is_recursive(&self) -> bool;
     fn get_name(&self) -> &str;
 
-    fn process(&self, vault: &mut Vault) -> (VaultState, Followup) {
+    fn process(&self, vault: &mut Vault, cancel_token: &AtomicBool) -> (VaultState, Followup) {
         let mut process = |name| {
             if self.is_path() {
                 let path = Path::new(name);
@@ -152,12 +168,12 @@ trait FsHandler {
                     return Ok(());
                 }
                 if path.is_dir() {
-                    self.process_dir(vault, path)
+                    self.process_dir(vault, path, cancel_token)
                 } else {
-                    self.process_file(vault, path)
+                    self.process_file(vault, path, cancel_token)
                 }
             } else {
-                self.process_name(vault, name)
+                self.process_name(vault, name, cancel_token)
             }
         };
 
@@ -173,24 +189,39 @@ trait FsHandler {
 }
 
 impl FsHandler for Enc {
-    fn process_file(&self, vault: &mut Vault, path: &Path) -> Result<(), VaultErrorStack> {
+    fn process_file(
+        &self,
+        vault: &mut Vault,
+        path: &Path,
+        _cancel_token: &AtomicBool,
+    ) -> Result<(), VaultErrorStack> {
         vault.encrypt_file(path).map_err(|e| e.into())
     }
 
-    fn process_dir(&self, vault: &mut Vault, path: &Path) -> Result<(), VaultErrorStack> {
+    fn process_dir(
+        &self,
+        vault: &mut Vault,
+        path: &Path,
+        cancel_token: &AtomicBool,
+    ) -> Result<(), VaultErrorStack> {
         let pb = ProgressBar::new(100).with_message("Encrypting files");
         let mut progress = |_: &Path, curr, total| {
             pb.set_position((curr * 100 / total) as u64);
         };
-        vault.encrypt_directory_with_progress(path, &mut progress, None)
+        vault.encrypt_directory_with_progress(path, &mut progress, Some(cancel_token))
     }
 
-    fn process_name(&self, vault: &mut Vault, name: &str) -> Result<(), VaultErrorStack> {
+    fn process_name(
+        &self,
+        vault: &mut Vault,
+        name: &str,
+        cancel_token: &AtomicBool,
+    ) -> Result<(), VaultErrorStack> {
         let pb = ProgressBar::new(100).with_message("Encrypting files");
         let mut progress = |_: &Path, curr, total| {
             pb.set_position((curr * 100 / total) as u64);
         };
-        vault.encrypt_by_name_with_progress(name, &mut progress, None)
+        vault.encrypt_by_name_with_progress(name, &mut progress, Some(cancel_token))
     }
 
     fn get_names(&self) -> &[String] {
@@ -215,24 +246,39 @@ impl FsHandler for Enc {
 }
 
 impl FsHandler for Dec {
-    fn process_file(&self, vault: &mut Vault, path: &Path) -> Result<(), VaultErrorStack> {
+    fn process_file(
+        &self,
+        vault: &mut Vault,
+        path: &Path,
+        _cancel_token: &AtomicBool,
+    ) -> Result<(), VaultErrorStack> {
         vault.decrypt_file(path).map_err(|e| e.into())
     }
 
-    fn process_dir(&self, vault: &mut Vault, path: &Path) -> Result<(), VaultErrorStack> {
+    fn process_dir(
+        &self,
+        vault: &mut Vault,
+        path: &Path,
+        cancel_token: &AtomicBool,
+    ) -> Result<(), VaultErrorStack> {
         let pb = ProgressBar::new(100).with_message("Decrypting files");
         let mut progress = |_: &Path, curr, total| {
             pb.set_position((curr * 100 / total) as u64);
         };
-        vault.decrypt_directory_with_progress(path, &mut progress, None)
+        vault.decrypt_directory_with_progress(path, &mut progress, Some(cancel_token))
     }
 
-    fn process_name(&self, vault: &mut Vault, name: &str) -> Result<(), VaultErrorStack> {
+    fn process_name(
+        &self,
+        vault: &mut Vault,
+        name: &str,
+        cancel_token: &AtomicBool,
+    ) -> Result<(), VaultErrorStack> {
         let pb = ProgressBar::new(100).with_message("Decrypting files");
         let mut progress = |_: &Path, curr, total| {
             pb.set_position((curr * 100 / total) as u64);
         };
-        vault.decrypt_by_name_with_progress(name, &mut progress, None)
+        vault.decrypt_by_name_with_progress(name, &mut progress, Some(cancel_token))
     }
 
     fn get_names(&self) -> &[String] {
@@ -257,13 +303,23 @@ impl FsHandler for Dec {
 }
 
 impl Handler for Enc {
-    fn handle(self, vault: &mut Vault, _: Option<&mut Clipboard>) -> (VaultState, Followup) {
-        self.process(vault)
+    fn handle(
+        self,
+        vault: &mut Vault,
+        _: Option<&mut Clipboard>,
+        cancel_token: &AtomicBool,
+    ) -> (VaultState, Followup) {
+        self.process(vault, cancel_token)
     }
 }
 
 impl Handler for Dec {
-    fn handle(self, vault: &mut Vault, _: Option<&mut Clipboard>) -> (VaultState, Followup) {
-        self.process(vault)
+    fn handle(
+        self,
+        vault: &mut Vault,
+        _: Option<&mut Clipboard>,
+        cancel_token: &AtomicBool,
+    ) -> (VaultState, Followup) {
+        self.process(vault, cancel_token)
     }
 }

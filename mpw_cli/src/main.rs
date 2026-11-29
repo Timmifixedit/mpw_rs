@@ -66,13 +66,13 @@ impl rustyline::Helper for MyHelper {}
 
 fn run() -> Result<(), AppError> {
     logo::print_logo();
-    let vl = Rc::new(RefCell::new(VaultLoader::new()));
+    let interrupted = Arc::new(AtomicBool::new(false));
+    let vl = Rc::new(RefCell::new(VaultLoader::new(interrupted.clone())));
     let helper = MyHelper::new(vl.clone());
     let mut rl = Editor::new().expect("Failed to create readline editor");
     rl.set_helper(Some(helper));
 
     // Set up Ctrl-C handler
-    let interrupted = Arc::new(AtomicBool::new(false));
     let interrupted_clone = interrupted.clone();
 
     ctrlc::set_handler(move || {
