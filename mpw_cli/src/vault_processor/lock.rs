@@ -1,11 +1,13 @@
+use crate::vault_processor::VaultState;
 use crate::vault_processor::enc_dec::print_error;
 use crate::vault_processor::handler::{Followup, Handler, Verbosity};
-use crate::vault_processor::VaultState;
 use arboard::Clipboard;
 use clap::Args;
+use indicatif::ProgressBar;
 use mpw_core::error::MpwError;
 use mpw_core::vault::{Vault, VaultError};
 use secure_string::SecureString;
+use std::path::Path;
 use std::process::exit;
 
 #[derive(Debug, Args)]
@@ -55,13 +57,23 @@ pub fn unlock(vault: &mut Vault, master_pw: SecureString) -> (VaultState, Follow
 }
 
 impl Handler for Lock {
-    fn handle(self, vault: &mut Vault, clipboard: Option<&mut Clipboard>) -> (VaultState, Followup) {
-        if clipboard.is_some() && let Err(err) = clipboard.unwrap().clear() {
+    fn handle(
+        self,
+        vault: &mut Vault,
+        clipboard: Option<&mut Clipboard>,
+    ) -> (VaultState, Followup) {
+        if clipboard.is_some()
+            && let Err(err) = clipboard.unwrap().clear()
+        {
             println!("Error clearing clipboard: {err}");
         }
 
         println!("File encryption in progress. Please wait...");
-        if let Err(err) = vault.lock() {
+        let pb = ProgressBar::new(100).with_message("Encrypting files");
+        let mut progress = |_: &Path, curr, total| {
+            pb.set_position((curr * 100 / total) as u64);
+        };
+        if let Err(err) = vault.lock_with_progress(&mut progress, None) {
             print_error(err, Verbosity::Normal);
         }
         (

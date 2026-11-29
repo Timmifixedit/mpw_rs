@@ -4,6 +4,7 @@ use crate::vault_processor::handler::{Followup, Handler, Verbosity};
 use crate::vault_processor::util::list_candidates;
 use arboard::Clipboard;
 use clap::Args;
+use indicatif::ProgressBar;
 use mpw_core::path_manager::Search;
 use mpw_core::vault::{EncryptionNoOp, FILE_EXTENSION as FE};
 use mpw_core::vault::{Vault, VaultError, VaultErrorStack};
@@ -118,6 +119,9 @@ pub fn print_error(err: VaultErrorStack, verbose: Verbosity) {
                         println!("{err}");
                     }
                 }
+                EncryptionNoOp::OperationCancelled => {
+                    println!("Operation cancelled by user");
+                }
             },
 
             VaultError::IoError(_) | VaultError::CoreError(_) => {
@@ -174,11 +178,19 @@ impl FsHandler for Enc {
     }
 
     fn process_dir(&self, vault: &mut Vault, path: &Path) -> Result<(), VaultErrorStack> {
-        vault.encrypt_directory(path)
+        let pb = ProgressBar::new(100).with_message("Encrypting files");
+        let mut progress = |_: &Path, curr, total| {
+            pb.set_position((curr * 100 / total) as u64);
+        };
+        vault.encrypt_directory_with_progress(path, &mut progress, None)
     }
 
     fn process_name(&self, vault: &mut Vault, name: &str) -> Result<(), VaultErrorStack> {
-        vault.encrypt_by_name(name)
+        let pb = ProgressBar::new(100).with_message("Encrypting files");
+        let mut progress = |_: &Path, curr, total| {
+            pb.set_position((curr * 100 / total) as u64);
+        };
+        vault.encrypt_by_name_with_progress(name, &mut progress, None)
     }
 
     fn get_names(&self) -> &[String] {
@@ -208,11 +220,19 @@ impl FsHandler for Dec {
     }
 
     fn process_dir(&self, vault: &mut Vault, path: &Path) -> Result<(), VaultErrorStack> {
-        vault.decrypt_directory(path)
+        let pb = ProgressBar::new(100).with_message("Decrypting files");
+        let mut progress = |_: &Path, curr, total| {
+            pb.set_position((curr * 100 / total) as u64);
+        };
+        vault.decrypt_directory_with_progress(path, &mut progress, None)
     }
 
     fn process_name(&self, vault: &mut Vault, name: &str) -> Result<(), VaultErrorStack> {
-        vault.decrypt_by_name(name)
+        let pb = ProgressBar::new(100).with_message("Decrypting files");
+        let mut progress = |_: &Path, curr, total| {
+            pb.set_position((curr * 100 / total) as u64);
+        };
+        vault.decrypt_by_name_with_progress(name, &mut progress, None)
     }
 
     fn get_names(&self) -> &[String] {
