@@ -9,6 +9,7 @@ use crate::command_processor::CommandProcessor;
 use crate::vault_loader::VaultLoader;
 use clap::Parser;
 use mpw_core::vault::VaultError;
+#[cfg(feature = "colors")]
 use owo_colors::OwoColorize;
 use rustyline::error::ReadlineError;
 use rustyline::{Context, Editor};
@@ -90,10 +91,12 @@ fn run() -> Result<(), AppError> {
         } else {
             "» "
         };
+        #[cfg(feature = "colors")]
+        let prompt = prompt.magenta();
 
         let readline = if vl.borrow().require_secret() {
             // Use rpassword for secret input (masked)
-            print!("{}", prompt.magenta());
+            print!("{}", prompt);
             use std::io::Write;
             std::io::stdout().flush().expect("Failed to flush stdout");
 
@@ -113,7 +116,7 @@ fn run() -> Result<(), AppError> {
             }
         } else {
             // Use rustyline for regular input
-            rl.readline(&prompt.magenta().to_string())
+            rl.readline(&prompt.to_string())
         };
 
         match readline {
@@ -166,6 +169,18 @@ fn run() -> Result<(), AppError> {
     about = "MPW command line interface",
     long_about = "My Password command line interface for accessing all functions of MPW"
 )]
+#[cfg(feature = "clap_colors")]
+#[command(color = clap::ColorChoice::Auto)]
+struct Opt {}
+
+#[derive(Parser, Debug)]
+#[command(
+    version,
+    about = "MPW command line interface",
+    long_about = "My Password command line interface for accessing all functions of MPW"
+)]
+#[cfg(not(feature = "clap_colors"))]
+#[command(color = clap::ColorChoice::Never)]
 struct Opt {}
 
 fn main() {

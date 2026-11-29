@@ -61,6 +61,17 @@ enum VaultCommand {
 
 #[derive(Debug, Parser)]
 #[command(no_binary_name = true)]
+#[cfg(feature = "clap_colors")]
+#[command(color = clap::ColorChoice::Auto)]
+struct VaultCli {
+    #[command(subcommand)]
+    cmd: VaultCommand,
+}
+
+#[derive(Debug, Parser)]
+#[command(no_binary_name = true)]
+#[cfg(not(feature = "clap_colors"))]
+#[command(color = clap::ColorChoice::Never)]
 struct VaultCli {
     #[command(subcommand)]
     cmd: VaultCommand,

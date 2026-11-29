@@ -1,3 +1,4 @@
+#[cfg(feature = "colors")]
 use owo_colors::{OwoColorize, Rgb};
 
 pub fn print_logo() {
@@ -12,30 +13,41 @@ pub fn print_logo() {
 
     println!();
 
-    // Create a rainbow gradient from red to violet
-    let total_chars: usize = logo_lines.iter().map(|l| l.len()).sum();
-    let mut char_count = 0;
+    #[cfg(not(feature = "colors"))]
+    {
+        println!();
+        println!("{}", logo_lines.join("\n"));
+    }
 
-    for line in logo_lines {
-        let mut colored_line = String::new();
-        for ch in line.chars() {
-            let ratio = char_count as f32 / total_chars as f32;
-            let color = rainbow_gradient(ratio);
-            colored_line.push_str(&format!("{}", ch.color(Rgb(color.0, color.1, color.2))));
-            char_count += 1;
+    #[cfg(feature = "colors")]
+    {
+        // Create a rainbow gradient from red to violet
+        let total_chars: usize = logo_lines.iter().map(|l| l.len()).sum();
+        let mut char_count = 0;
+
+        for line in logo_lines {
+            let mut colored_line = String::new();
+            for ch in line.chars() {
+                let ratio = char_count as f32 / total_chars as f32;
+                let color = rainbow_gradient(ratio);
+                colored_line.push_str(&format!("{}", ch.color(Rgb(color.0, color.1, color.2))));
+                char_count += 1;
+            }
+            println!("{}", colored_line);
         }
-        println!("{}", colored_line);
     }
 
     println!();
 }
 
+#[cfg(feature = "colors")]
 fn rainbow_gradient(ratio: f32) -> (u8, u8, u8) {
     // Create a smooth rainbow gradient
     let hue = ratio * 360.0;
     hsv_to_rgb(hue, 1.0, 1.0)
 }
 
+#[cfg(feature = "colors")]
 fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
     let c = v * s;
     let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());
@@ -61,4 +73,3 @@ fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
         ((b + m) * 255.0) as u8,
     )
 }
-

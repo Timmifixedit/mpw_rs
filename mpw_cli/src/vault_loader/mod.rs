@@ -59,6 +59,17 @@ enum LoaderCommand {
 
 #[derive(Debug, Parser)]
 #[command(no_binary_name = true)]
+#[cfg(not(feature = "clap_colors"))]
+#[command(color = clap::ColorChoice::Never)]
+struct LoaderCli {
+    #[command(subcommand)]
+    cmd: LoaderCommand,
+}
+
+#[derive(Debug, Parser)]
+#[command(no_binary_name = true)]
+#[cfg(feature = "clap_colors")]
+#[command(color = clap::ColorChoice::Auto)]
 struct LoaderCli {
     #[command(subcommand)]
     cmd: LoaderCommand,
