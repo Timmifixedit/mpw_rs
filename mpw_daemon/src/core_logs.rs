@@ -23,7 +23,8 @@ pub fn vault_error_severity(err: &CoreError) -> Severity {
         | CoreError::ItemSkipped(EncryptionNoOp::ProtectedItem(_)) => Warn,
 
         CoreError::ItemSkipped(EncryptionNoOp::NotEncrypted(_))
-        | CoreError::ItemSkipped(EncryptionNoOp::AlreadyEncrypted(_)) => Info,
+        | CoreError::ItemSkipped(EncryptionNoOp::AlreadyEncrypted(_))
+        | CoreError::ItemSkipped(EncryptionNoOp::OperationCancelled) => Info,
 
         CoreError::CoreError(e) => match e {
             MpwError::IoError(_)

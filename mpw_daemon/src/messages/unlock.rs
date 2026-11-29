@@ -21,7 +21,7 @@ impl Query for Unlock {
 
 impl Query for Lock {
     fn generate_response(self, shared: &mut Shared) -> QueryResult<SecureString> {
-        if let Err(err) = shared.vault.lock() {
+        if let Err(err) = shared.vault.lock(None) {
             let severe = err
                 .errors
                 .iter()
