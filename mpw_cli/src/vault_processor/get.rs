@@ -1,6 +1,8 @@
 use crate::vault_processor::handler::{Followup, Handler};
 use crate::vault_processor::{VaultState, util};
-use arboard::{Clipboard, LinuxClipboardKind, SetExtLinux};
+use arboard::Clipboard;
+#[cfg(target_os = "linux")]
+use arboard::{LinuxClipboardKind, SetExtLinux};
 use clap::Args;
 use mpw_core::path_manager::Search;
 use mpw_core::vault::Vault;
@@ -57,20 +59,36 @@ impl Handler for Get {
                         println!("{}", login);
                     }
                     println!("{}", pw.unsecure());
-                } else if let Some(clipboard) = clipboard {
-                    let cb = clipboard.set().clipboard(LinuxClipboardKind::Clipboard);
-                    if let Err(e) = cb.text(pw.unsecure()) {
-                        eprintln!("Error copying password to clipboard: {}", e.to_string());
-                    } else {
-                        println!("Password copied to clipboard");
+                } else if let Some(cb) = clipboard {
+                    #[cfg(target_os = "linux")]
+                    {
+                        let cb_clip = cb.set().clipboard(LinuxClipboardKind::Clipboard);
+                        if let Err(e) = cb_clip.text(pw.unsecure()) {
+                            eprintln!("Error copying password to clipboard: {}", e.to_string());
+                        } else {
+                            println!("Password copied to clipboard");
+                        }
+
+                        if let Some(login) = login {
+                            let cb_prim = cb.set().clipboard(LinuxClipboardKind::Primary);
+                            if let Err(e) = cb_prim.text(login) {
+                                eprintln!("Error copying login to primary: {}", e.to_string());
+                            } else {
+                                println!("Login copied to primary");
+                            }
+                        }
                     }
 
-                    if let Some(login) = login {
-                        let cb = clipboard.set().clipboard(LinuxClipboardKind::Primary);
-                        if let Err(e) = cb.text(login) {
-                            eprintln!("Error copying login to primary: {}", e.to_string());
+                    #[cfg(not(target_os = "linux"))]
+                    {
+                        if let Err(e) = cb.set().text(pw.unsecure()) {
+                            eprintln!("Error copying password to clipboard: {}", e.to_string());
                         } else {
-                            println!("Login copied to primary");
+                            println!("Password copied to clipboard");
+                        }
+
+                        if let Some(login) = login {
+                            println!("User name:\n{login}")
                         }
                     }
                 } else {
