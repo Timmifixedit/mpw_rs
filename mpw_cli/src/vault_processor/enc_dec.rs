@@ -1,10 +1,9 @@
 use crate::file_name_completer::FilenameCompleter;
 use crate::vault_processor::VaultState;
 use crate::vault_processor::handler::{Followup, Handler, Verbosity};
-use crate::vault_processor::util::list_candidates;
+use crate::vault_processor::util::{create_progress_bar, list_candidates};
 use arboard::Clipboard;
 use clap::Args;
-use indicatif::ProgressBar;
 use mpw_core::path_manager::Search;
 use mpw_core::vault::{EncryptionNoOp, FILE_EXTENSION as FE};
 use mpw_core::vault::{Vault, VaultError, VaultErrorStack};
@@ -204,9 +203,10 @@ impl FsHandler for Enc {
         path: &Path,
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        let pb = ProgressBar::new(100).with_message("Encrypting files");
-        let mut progress = |_: &Path, curr, total| {
+        let pb = create_progress_bar();
+        let mut progress = |file: &Path, curr, total| {
             pb.set_position((curr * 100 / total) as u64);
+            pb.set_message(format!("Encrypting file '{}'", file.display()))
         };
         vault.encrypt_directory_with_progress(path, &mut progress, Some(cancel_token))
     }
@@ -217,9 +217,10 @@ impl FsHandler for Enc {
         name: &str,
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        let pb = ProgressBar::new(100).with_message("Encrypting files");
-        let mut progress = |_: &Path, curr, total| {
+        let pb = create_progress_bar();
+        let mut progress = |file: &Path, curr, total| {
             pb.set_position((curr * 100 / total) as u64);
+            pb.set_message(format!("Encrypting file '{}'", file.display()))
         };
         vault.encrypt_by_name_with_progress(name, &mut progress, Some(cancel_token))
     }
@@ -261,9 +262,10 @@ impl FsHandler for Dec {
         path: &Path,
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        let pb = ProgressBar::new(100).with_message("Decrypting files");
-        let mut progress = |_: &Path, curr, total| {
+        let pb = create_progress_bar();
+        let mut progress = |file: &Path, curr, total| {
             pb.set_position((curr * 100 / total) as u64);
+            pb.set_message(format!("Encrypting file '{}'", file.display()))
         };
         vault.decrypt_directory_with_progress(path, &mut progress, Some(cancel_token))
     }
@@ -274,9 +276,10 @@ impl FsHandler for Dec {
         name: &str,
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        let pb = ProgressBar::new(100).with_message("Decrypting files");
-        let mut progress = |_: &Path, curr, total| {
+        let pb = create_progress_bar();
+        let mut progress = |file: &Path, curr, total| {
             pb.set_position((curr * 100 / total) as u64);
+            pb.set_message(format!("Encrypting file '{}'", file.display()))
         };
         vault.decrypt_by_name_with_progress(name, &mut progress, Some(cancel_token))
     }

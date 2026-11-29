@@ -1,7 +1,8 @@
+use indicatif::{ProgressBar, ProgressStyle};
+use mpw_core::path_manager::Search;
 use mpw_core::vault::Vault;
 use mpw_core::vault::VaultError;
 use rustyline::error::ReadlineError;
-use mpw_core::path_manager::Search;
 
 pub fn list_candidates(
     vault: &Vault,
@@ -18,4 +19,9 @@ pub fn list_candidates(
             Err(e) => panic!("Unexpected error: {}", e.to_string()),
         }
     }
+}
+
+pub fn create_progress_bar() -> ProgressBar {
+    ProgressBar::new(100)
+        .with_style(ProgressStyle::with_template("{bar} [{percent}% {elapsed}] {msg}").unwrap())
 }
