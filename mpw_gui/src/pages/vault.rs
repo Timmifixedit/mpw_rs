@@ -125,7 +125,7 @@ impl VaultPage {
             }
             Message::LockPressed => {
                 let lock_task = self.vault_handler.run_heavy_task_mut(
-                    |v| v.lock().map_err(|e| e.into()),
+                    |v| v.lock(None).map_err(|e| e.into()),
                     Some("__vault_lock__"),
                     Message::LockingFinished,
                 );

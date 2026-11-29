@@ -42,9 +42,9 @@ impl From<VaultErrorStack> for MessageDialog {
             .iter()
             .map(|err| match err {
                 ItemSkipped(e) => match e {
-                    EncryptionNoOp::NotEncrypted(_) | EncryptionNoOp::AlreadyEncrypted(_) => {
-                        (err, MessageType::Info)
-                    }
+                    EncryptionNoOp::NotEncrypted(_)
+                    | EncryptionNoOp::AlreadyEncrypted(_)
+                    | EncryptionNoOp::OperationCancelled => (err, MessageType::Info),
                     EncryptionNoOp::VaultItem { .. } => (err, MessageType::Warning),
                     EncryptionNoOp::ProtectedItem(_) => (err, MessageType::Warning),
                 },
