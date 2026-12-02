@@ -197,6 +197,28 @@ pub fn random_password(
         .into())
 }
 
+pub struct TmpFileHandle {
+    orig_name: PathBuf,
+    tmp_name: PathBuf,
+    target_name: PathBuf,
+}
+
+impl TmpFileHandle {
+    pub fn finalize(&self) -> VaultResult<()> {
+        let tmp_file = std::fs::File::open(&self.tmp_name)?;
+        tmp_file.sync_all()?;
+        std::fs::rename(&self.tmp_name, &self.target_name)?;
+        std::fs::remove_file(&self.orig_name)?;
+        Ok(())
+    }
+}
+
+impl Drop for TmpFileHandle {
+    fn drop(&mut self) {
+        let _ = self.finalize();
+    }
+}
+
 pub struct Vault {
     working_dir: PathBuf,
     master_key: Option<cryptography::AesKey>,
@@ -470,7 +492,7 @@ impl Vault {
         Ok(())
     }
 
-    pub fn encrypt_file(&self, file_path: &Path) -> Result<(), VaultError> {
+    pub fn encrypt_file(&self, file_path: &Path) -> Result<TmpFileHandle, VaultError> {
         use std::io::Error as IO;
         use std::io::ErrorKind as EK;
         if self.is_locked() {
@@ -510,13 +532,14 @@ impl Vault {
         let header: Vec<u8> = header.into();
         encrypted.write_all(header.as_slice())?;
         cryptography::crypto_write(src, &mut encrypted, &key, &iv)?;
-        encrypted.sync_all()?;
-        std::fs::rename(tmp_path, dest_path)?;
-        std::fs::remove_file(file_path)?;
-        Ok(())
+        Ok(TmpFileHandle {
+            tmp_name: tmp_path,
+            orig_name: file_path.into(),
+            target_name: dest_path,
+        })
     }
 
-    pub fn decrypt_file(&self, file_path: &Path) -> Result<(), VaultError> {
+    pub fn decrypt_file(&self, file_path: &Path) -> Result<TmpFileHandle, VaultError> {
         use std::io::Error as IO;
         use std::io::ErrorKind as EK;
         if self.is_locked() {
@@ -553,10 +576,11 @@ impl Vault {
         src.seek(std::io::SeekFrom::Start(header.data_offset() as u64))?;
         let mut dest = std::fs::File::create(&tmp_path)?;
         cryptography::crypto_read(src, &mut dest, &file_key, &header.iv)?;
-        dest.sync_all()?;
-        std::fs::rename(tmp_path, dest_path)?;
-        std::fs::remove_file(file_path)?;
-        Ok(())
+        Ok(TmpFileHandle {
+            tmp_name: tmp_path,
+            orig_name: file_path.into(),
+            target_name: dest_path,
+        })
     }
 
     fn recursive_operation<F>(&self, dir_path: &Path, op: &mut F) -> Result<(), VaultErrorStack>
@@ -591,15 +615,15 @@ impl Vault {
         if !errors.empty() { Err(errors) } else { Ok(()) }
     }
 
-    fn operation_with_progress<F, P>(
+    fn operation_with_progress<F, P, O>(
         &self,
         dir_path: &Path,
         op: &mut F,
         on_progress: &mut P,
         cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack>
+    ) -> Result<(Vec<O>, VaultErrorStack), VaultErrorStack>
     where
-        F: Fn(&Path) -> Result<(), VaultError>,
+        F: FnMut(&Path) -> Result<O, VaultError>,
         P: FnMut(&Path, usize, usize),
     {
         if self.is_locked() {
@@ -613,17 +637,25 @@ impl Vault {
             Ok(())
         })?;
         let mut errors = VaultErrorStack::new();
+        let mut results = Vec::with_capacity(files.len());
         for (n, file) in files.iter().enumerate() {
             if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
                 errors.push(VaultError::ItemSkipped(EncryptionNoOp::OperationCancelled));
-                return Err(errors);
+                return Ok((results, errors));
             }
 
             on_progress(file, n, files.len());
-            let _ = errors.add_if_error(op(file));
+            match op(file) {
+                Ok(r) => {
+                    results.push(r);
+                }
+                Err(e) => {
+                    errors.push(e);
+                }
+            }
         }
 
-        if !errors.empty() { Err(errors) } else { Ok(()) }
+        Ok((results, errors))
     }
 
     pub fn encrypt_directory_with_progress(
@@ -632,7 +664,13 @@ impl Vault {
         on_progress: &mut impl FnMut(&Path, usize, usize),
         cancel: Option<&AtomicBool>,
     ) -> Result<(), VaultErrorStack> {
-        self.operation_with_progress(dir_path, &mut |p| self.encrypt_file(p), on_progress, cancel)
+        let (_, errors) = self.operation_with_progress(
+            dir_path,
+            &mut |p| self.encrypt_file(p),
+            on_progress,
+            cancel,
+        )?;
+        if errors.empty() { Ok(()) } else { Err(errors) }
     }
 
     pub fn encrypt_directory(
@@ -640,12 +678,13 @@ impl Vault {
         dir_path: &Path,
         cancel: Option<&AtomicBool>,
     ) -> Result<(), VaultErrorStack> {
-        self.operation_with_progress(
+        let (_, errors) = self.operation_with_progress(
             dir_path,
             &mut |p| self.encrypt_file(p),
             &mut |_, _, _| (),
             cancel,
-        )
+        )?;
+        if errors.empty() { Ok(()) } else { Err(errors) }
     }
 
     pub fn decrypt_directory_with_progress(
@@ -654,7 +693,13 @@ impl Vault {
         on_progress: &mut impl FnMut(&Path, usize, usize),
         cancel: Option<&AtomicBool>,
     ) -> Result<(), VaultErrorStack> {
-        self.operation_with_progress(dir_path, &mut |p| self.decrypt_file(p), on_progress, cancel)
+        let (_, errors) = self.operation_with_progress(
+            dir_path,
+            &mut |p| self.decrypt_file(p),
+            on_progress,
+            cancel,
+        )?;
+        if errors.empty() { Ok(()) } else { Err(errors) }
     }
 
     pub fn decrypt_directory(
@@ -662,12 +707,13 @@ impl Vault {
         dir_path: &Path,
         cancel: Option<&AtomicBool>,
     ) -> Result<(), VaultErrorStack> {
-        self.operation_with_progress(
+        let (_, errors) = self.operation_with_progress(
             dir_path,
             &mut |p| self.decrypt_file(p),
             &mut |_, _, _| (),
             cancel,
-        )
+        )?;
+        if errors.empty() { Ok(()) } else { Err(errors) }
     }
 
     pub fn add_fs_entry(&mut self, path: PathBuf, name: String) -> Result<(), VaultError> {

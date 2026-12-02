@@ -194,7 +194,7 @@ impl FsHandler for Enc {
         path: &Path,
         _cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        vault.encrypt_file(path).map_err(|e| e.into())
+        vault.encrypt_file(path).map(|_| ()).map_err(|e| e.into())
     }
 
     fn process_dir(
@@ -253,7 +253,7 @@ impl FsHandler for Dec {
         path: &Path,
         _cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        vault.decrypt_file(path).map_err(|e| e.into())
+        vault.decrypt_file(path).map(|_| ()).map_err(|e| e.into())
     }
 
     fn process_dir(
