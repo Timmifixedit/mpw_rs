@@ -1,16 +1,19 @@
 use crate::file_name_completer::FilenameCompleter;
 use crate::vault_processor::VaultState;
 use crate::vault_processor::handler::{Followup, Handler, Verbosity};
-use crate::vault_processor::util::{create_progress_bar, list_candidates};
+use crate::vault_processor::util::{Progress, list_candidates};
 use arboard::Clipboard;
 use clap::Args;
 use mpw_core::path_manager::Search;
-use mpw_core::vault::{EncryptionNoOp, FILE_EXTENSION as FE};
-use mpw_core::vault::{Vault, VaultError, VaultErrorStack};
+use mpw_core::vault::{
+    EncryptionNoOp, FILE_EXTENSION as FE, TmpFileHandle, Vault, VaultError, VaultErrorStack,
+};
 use rustyline::Context;
 use rustyline::completion::{Completer, extract_word};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
+use std::sync::mpsc;
+use std::thread;
 
 pub struct EncDecCompleter<'v> {
     vault: &'v Vault,
@@ -133,24 +136,55 @@ pub fn print_error(err: VaultErrorStack, verbose: Verbosity) {
     }
 }
 
+/// Background worker that receives `TmpFileHandle`s and finalizes them sequentially.
+/// This allows filesystem sync/rename/delete operations to run in parallel with vault crypto operations.
+struct FinalizerWorker {
+    tx: mpsc::Sender<TmpFileHandle>,
+    _handle: thread::JoinHandle<()>,
+}
+
+impl FinalizerWorker {
+    fn new() -> Self {
+        let (tx, rx) = mpsc::channel::<TmpFileHandle>();
+        let handle = thread::spawn(move || {
+            while let Ok(file_handle) = rx.recv() {
+                if let Err(e) = file_handle.finalize() {
+                    eprintln!("Failed to finalize file: {}", e);
+                }
+            }
+        });
+        Self {
+            tx,
+            _handle: handle,
+        }
+    }
+
+    fn sender(&self) -> mpsc::Sender<TmpFileHandle> {
+        self.tx.clone()
+    }
+}
+
 trait FsHandler {
     fn process_file(
         &self,
         vault: &mut Vault,
         path: &Path,
         cancel_token: &AtomicBool,
+        finalizer: &mpsc::Sender<TmpFileHandle>,
     ) -> Result<(), VaultErrorStack>;
     fn process_dir(
         &self,
         vault: &mut Vault,
         path: &Path,
         cancel_token: &AtomicBool,
+        finalizer: &mpsc::Sender<TmpFileHandle>,
     ) -> Result<(), VaultErrorStack>;
     fn process_name(
         &self,
         vault: &mut Vault,
         name: &str,
         cancel_token: &AtomicBool,
+        finalizer: &mpsc::Sender<TmpFileHandle>,
     ) -> Result<(), VaultErrorStack>;
     fn get_names(&self) -> &[String];
     fn is_path(&self) -> bool;
@@ -159,6 +193,9 @@ trait FsHandler {
     fn get_name(&self) -> &str;
 
     fn process(&self, vault: &mut Vault, cancel_token: &AtomicBool) -> (VaultState, Followup) {
+        let worker = FinalizerWorker::new();
+        let finalizer = worker.sender();
+
         let mut process = |name| {
             if self.is_path() {
                 let path = Path::new(name);
@@ -167,12 +204,12 @@ trait FsHandler {
                     return Ok(());
                 }
                 if path.is_dir() {
-                    self.process_dir(vault, path, cancel_token)
+                    self.process_dir(vault, path, cancel_token, &finalizer)
                 } else {
-                    self.process_file(vault, path, cancel_token)
+                    self.process_file(vault, path, cancel_token, &finalizer)
                 }
             } else {
-                self.process_name(vault, name, cancel_token)
+                self.process_name(vault, name, cancel_token, &finalizer)
             }
         };
 
@@ -193,8 +230,9 @@ impl FsHandler for Enc {
         vault: &mut Vault,
         path: &Path,
         _cancel_token: &AtomicBool,
+        _: &mpsc::Sender<TmpFileHandle>,
     ) -> Result<(), VaultErrorStack> {
-        vault.encrypt_file(path).map_err(|e| e.into())
+        vault.encrypt_file(path).map(|_| ()).map_err(|e| e.into())
     }
 
     fn process_dir(
@@ -202,13 +240,16 @@ impl FsHandler for Enc {
         vault: &mut Vault,
         path: &Path,
         cancel_token: &AtomicBool,
+        finalizer: &mpsc::Sender<TmpFileHandle>,
     ) -> Result<(), VaultErrorStack> {
-        let pb = create_progress_bar();
-        let mut progress = |file: &Path, curr, total| {
-            pb.set_position((curr * 100 / total) as u64);
-            pb.set_message(format!("Encrypting file '{}'", file.display()))
-        };
-        vault.encrypt_directory_with_progress(path, &mut progress, Some(cancel_token))
+        let mut pb = Progress::new();
+        let finalizer = finalizer.clone();
+        vault.encrypt_directory(
+            path,
+            Some(move |h| finalizer.send(h).unwrap()),
+            Some(|p: &Path, c, t| pb.update(p, c, t)),
+            Some(cancel_token),
+        )
     }
 
     fn process_name(
@@ -216,31 +257,30 @@ impl FsHandler for Enc {
         vault: &mut Vault,
         name: &str,
         cancel_token: &AtomicBool,
+        finalizer: &mpsc::Sender<TmpFileHandle>,
     ) -> Result<(), VaultErrorStack> {
-        let pb = create_progress_bar();
-        let mut progress = |file: &Path, curr, total| {
-            pb.set_position((curr * 100 / total) as u64);
-            pb.set_message(format!("Encrypting file '{}'", file.display()))
-        };
-        vault.encrypt_by_name_with_progress(name, &mut progress, Some(cancel_token))
+        let mut pb = Progress::new();
+        let finalizer = finalizer.clone();
+        vault.encrypt_by_name(
+            name,
+            Some(move |h| finalizer.send(h).unwrap()),
+            Some(|p: &Path, c, t| pb.update(p, c, t)),
+            Some(cancel_token),
+        )
     }
 
     fn get_names(&self) -> &[String] {
         self.names.as_slice()
     }
-
     fn is_path(&self) -> bool {
         self.path
     }
-
     fn get_verbosity(&self) -> Verbosity {
         self.verbose.clone()
     }
-
     fn is_recursive(&self) -> bool {
         self.recursive
     }
-
     fn get_name(&self) -> &str {
         "encrypt"
     }
@@ -252,8 +292,9 @@ impl FsHandler for Dec {
         vault: &mut Vault,
         path: &Path,
         _cancel_token: &AtomicBool,
+        _: &mpsc::Sender<TmpFileHandle>,
     ) -> Result<(), VaultErrorStack> {
-        vault.decrypt_file(path).map_err(|e| e.into())
+        vault.decrypt_file(path).map(|_| ()).map_err(|e| e.into())
     }
 
     fn process_dir(
@@ -261,13 +302,16 @@ impl FsHandler for Dec {
         vault: &mut Vault,
         path: &Path,
         cancel_token: &AtomicBool,
+        finalizer: &mpsc::Sender<TmpFileHandle>,
     ) -> Result<(), VaultErrorStack> {
-        let pb = create_progress_bar();
-        let mut progress = |file: &Path, curr, total| {
-            pb.set_position((curr * 100 / total) as u64);
-            pb.set_message(format!("Encrypting file '{}'", file.display()))
-        };
-        vault.decrypt_directory_with_progress(path, &mut progress, Some(cancel_token))
+        let mut pb = Progress::new();
+        let finalizer = finalizer.clone();
+        vault.decrypt_directory(
+            path,
+            Some(move |h| finalizer.send(h).unwrap()),
+            Some(|p: &Path, c, t| pb.update(p, c, t)),
+            Some(cancel_token),
+        )
     }
 
     fn process_name(
@@ -275,31 +319,30 @@ impl FsHandler for Dec {
         vault: &mut Vault,
         name: &str,
         cancel_token: &AtomicBool,
+        finalizer: &mpsc::Sender<TmpFileHandle>,
     ) -> Result<(), VaultErrorStack> {
-        let pb = create_progress_bar();
-        let mut progress = |file: &Path, curr, total| {
-            pb.set_position((curr * 100 / total) as u64);
-            pb.set_message(format!("Encrypting file '{}'", file.display()))
-        };
-        vault.decrypt_by_name_with_progress(name, &mut progress, Some(cancel_token))
+        let mut pb = Progress::new();
+        let finalizer = finalizer.clone();
+        vault.decrypt_by_name(
+            name,
+            Some(move |h| finalizer.send(h).unwrap()),
+            Some(|p: &Path, c, t| pb.update(p, c, t)),
+            Some(cancel_token),
+        )
     }
 
     fn get_names(&self) -> &[String] {
         self.names.as_slice()
     }
-
     fn is_path(&self) -> bool {
         self.path
     }
-
     fn get_verbosity(&self) -> Verbosity {
         self.verbose.clone()
     }
-
     fn is_recursive(&self) -> bool {
         self.recursive
     }
-
     fn get_name(&self) -> &str {
         "decrypt"
     }

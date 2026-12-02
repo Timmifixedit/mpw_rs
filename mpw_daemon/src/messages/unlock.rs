@@ -1,4 +1,4 @@
-use crate::core_logs::{vault_error_severity, Severity};
+use crate::core_logs::{Severity, vault_error_severity};
 use crate::messages::{Query, QueryResult, Shared};
 use clap::Args;
 use secure_string::SecureString;
@@ -21,7 +21,12 @@ impl Query for Unlock {
 
 impl Query for Lock {
     fn generate_response(self, shared: &mut Shared) -> QueryResult<SecureString> {
-        if let Err(err) = shared.vault.lock(None) {
+        let mut handles = Vec::new();
+        if let Err(err) =
+            shared
+                .vault
+                .lock::<_, fn(&_, _, _) -> ()>(Some(|h| handles.push(h)), None, None)
+        {
             let severe = err
                 .errors
                 .iter()

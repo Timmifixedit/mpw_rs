@@ -3,6 +3,7 @@ use crate::print_if_error;
 use crate::util::current_arg_idx;
 use crate::vault_processor::enc_dec::print_error;
 use crate::vault_processor::handler::{Followup, Handler, Verbosity};
+use crate::vault_processor::util::Progress;
 use crate::vault_processor::{VaultState, util};
 use arboard::Clipboard;
 use clap::Args;
@@ -10,7 +11,7 @@ use mpw_core::path_manager::Search;
 use mpw_core::vault::Vault;
 use rustyline::Context;
 use rustyline::completion::{Completer, extract_word};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 pub struct ReleaseCompleter<'v> {
@@ -104,10 +105,17 @@ impl Handler for Release {
         self,
         vault: &mut Vault,
         _: Option<&mut Clipboard>,
-        _: &AtomicBool,
+        cancel: &AtomicBool,
     ) -> (VaultState, Followup) {
         for name in self.names {
-            if let Err(err) = vault.remove_fs_entry(&name) {
+            let mut pb = Progress::new();
+            let mut handlers = Vec::new();
+            if let Err(err) = vault.remove_fs_entry(
+                &name,
+                Some(|h| handlers.push(h)),
+                Some(|p: &Path, c, t| pb.update(p, c, t)),
+                Some(cancel),
+            ) {
                 print_error(err, self.verbose.clone());
             }
         }
