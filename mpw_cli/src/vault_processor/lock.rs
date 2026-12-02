@@ -1,3 +1,4 @@
+use crate::util::FinalizerWorker;
 use crate::vault_processor::VaultState;
 use crate::vault_processor::enc_dec::print_error;
 use crate::vault_processor::handler::{Followup, Handler, Verbosity};
@@ -72,9 +73,10 @@ impl Handler for Lock {
 
         println!("File encryption in progress. Please wait...");
         let mut pb = Progress::new();
-        let mut handles = Vec::new();
+        let finalizer = FinalizerWorker::new();
+        let sender = finalizer.sender();
         if let Err(err) = vault.lock(
-            Some(|h| handles.push(h)),
+            Some(move |h| sender.send(h).unwrap()),
             Some(|p: &Path, c, t| pb.update(p, c, t)),
             Some(cancel_token),
         ) {

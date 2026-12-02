@@ -1,5 +1,8 @@
 use crate::util::detail::State;
 use std::cmp::min;
+use std::sync::mpsc;
+use std::thread;
+use mpw_core::vault::TmpFileHandle;
 
 #[macro_export]
 macro_rules! print_if_error {
@@ -50,6 +53,34 @@ pub fn current_arg_idx(pos: usize, line: &str) -> usize {
     }
 
     res
+}
+
+/// Background worker that receives `TmpFileHandle`s and finalizes them sequentially.
+/// This allows filesystem sync/rename/delete operations to run in parallel with vault crypto operations.
+pub struct FinalizerWorker {
+    tx: mpsc::Sender<TmpFileHandle>,
+    _handle: thread::JoinHandle<()>,
+}
+
+impl FinalizerWorker {
+    pub fn new() -> Self {
+        let (tx, rx) = mpsc::channel::<TmpFileHandle>();
+        let handle = thread::spawn(move || {
+            while let Ok(file_handle) = rx.recv() {
+                if let Err(e) = file_handle.finalize() {
+                    eprintln!("Failed to finalize file: {}", e);
+                }
+            }
+        });
+        Self {
+            tx,
+            _handle: handle,
+        }
+    }
+
+    pub fn sender(&self) -> mpsc::Sender<TmpFileHandle> {
+        self.tx.clone()
+    }
 }
 
 #[cfg(test)]

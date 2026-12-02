@@ -1,6 +1,6 @@
 use crate::file_name_completer::FilenameCompleter;
 use crate::print_if_error;
-use crate::util::current_arg_idx;
+use crate::util::{FinalizerWorker, current_arg_idx};
 use crate::vault_processor::enc_dec::print_error;
 use crate::vault_processor::handler::{Followup, Handler, Verbosity};
 use crate::vault_processor::util::Progress;
@@ -109,10 +109,11 @@ impl Handler for Release {
     ) -> (VaultState, Followup) {
         for name in self.names {
             let mut pb = Progress::new();
-            let mut handlers = Vec::new();
+            let finalizer = FinalizerWorker::new();
+            let sender = finalizer.sender();
             if let Err(err) = vault.remove_fs_entry(
                 &name,
-                Some(|h| handlers.push(h)),
+                Some(move |h| sender.send(h).unwrap()),
                 Some(|p: &Path, c, t| pb.update(p, c, t)),
                 Some(cancel),
             ) {
