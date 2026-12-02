@@ -1,4 +1,4 @@
-#[cfg(feature = "colors")]
+#[cfg(feature = "color_logo")]
 use owo_colors::{OwoColorize, Rgb};
 
 pub fn print_logo() {
@@ -13,13 +13,13 @@ pub fn print_logo() {
 
     println!();
 
-    #[cfg(not(feature = "colors"))]
+    #[cfg(not(feature = "color_logo"))]
     {
         println!();
         println!("{}", logo_lines.join("\n"));
     }
 
-    #[cfg(feature = "colors")]
+    #[cfg(feature = "color_logo")]
     {
         for (y, line) in logo_lines.iter().enumerate() {
             let mut colored_line = String::new();
@@ -37,13 +37,13 @@ pub fn print_logo() {
     println!();
 }
 
-#[cfg(feature = "colors")]
+#[cfg(feature = "color_logo")]
 fn hue_from_position(x: f32, y: f32, rotation: f32, frequency: f32) -> f32 {
     let rads = rotation.to_radians();
     (x * rads.cos() + y * rads.sin()) * frequency
 }
 
-#[cfg(feature = "colors")]
+#[cfg(feature = "color_logo")]
 fn rainbow_gradient(ratio: f32) -> (u8, u8, u8) {
     // Create a smooth rainbow gradient
     let mut hue = ratio * 360.0;
@@ -53,7 +53,7 @@ fn rainbow_gradient(ratio: f32) -> (u8, u8, u8) {
     hsv_to_rgb(hue, 1.0, 1.0)
 }
 
-#[cfg(feature = "colors")]
+#[cfg(feature = "color_logo")]
 fn hsv_to_rgb(h: f32, s: f32, v: f32) -> (u8, u8, u8) {
     let c = v * s;
     let x = c * (1.0 - ((h / 60.0) % 2.0 - 1.0).abs());

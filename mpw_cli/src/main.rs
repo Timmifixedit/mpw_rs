@@ -9,7 +9,7 @@ use crate::command_processor::CommandProcessor;
 use crate::vault_loader::VaultLoader;
 use clap::Parser;
 use mpw_core::vault::VaultError;
-#[cfg(feature = "colors")]
+#[cfg(feature = "color_prompt")]
 use owo_colors::OwoColorize;
 use rustyline::error::ReadlineError;
 use rustyline::{Context, Editor};
@@ -91,7 +91,7 @@ fn run() -> Result<(), AppError> {
         } else {
             "» "
         };
-        #[cfg(feature = "colors")]
+        #[cfg(feature = "color_prompt")]
         let prompt = prompt.magenta();
 
         let readline = if vl.borrow().require_secret() {
