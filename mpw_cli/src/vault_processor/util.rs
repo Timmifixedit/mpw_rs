@@ -1,3 +1,4 @@
+use std::path::Path;
 use indicatif::{ProgressBar, ProgressStyle};
 use mpw_core::path_manager::Search;
 use mpw_core::vault::Vault;
@@ -21,7 +22,23 @@ pub fn list_candidates(
     }
 }
 
-pub fn create_progress_bar() -> ProgressBar {
-    ProgressBar::new(100)
-        .with_style(ProgressStyle::with_template("{bar} [{percent}% {elapsed}] {msg}").unwrap())
+pub struct Progress {
+    bar: ProgressBar,
 }
+
+impl Progress {
+    pub fn new() -> Self {
+        Progress {
+            bar: ProgressBar::new(100).with_style(
+                ProgressStyle::with_template("{bar} [{percent}% {elapsed}] {msg}").unwrap(),
+            ),
+        }
+    }
+
+    pub fn update(&mut self, file: &Path, curr: usize, total: usize) {
+        self.bar.set_position((curr * 100 / total) as u64);
+        self.bar
+            .set_message(format!("Processing file '{}'", file.display()))
+    }
+}
+

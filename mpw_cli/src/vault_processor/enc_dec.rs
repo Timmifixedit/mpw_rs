@@ -1,7 +1,7 @@
 use crate::file_name_completer::FilenameCompleter;
-use crate::vault_processor::VaultState;
 use crate::vault_processor::handler::{Followup, Handler, Verbosity};
-use crate::vault_processor::util::{create_progress_bar, list_candidates};
+use crate::vault_processor::util::{Progress, list_candidates};
+use crate::vault_processor::VaultState;
 use arboard::Clipboard;
 use clap::Args;
 use mpw_core::path_manager::Search;
@@ -203,12 +203,12 @@ impl FsHandler for Enc {
         path: &Path,
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        let pb = create_progress_bar();
-        let mut progress = |file: &Path, curr, total| {
-            pb.set_position((curr * 100 / total) as u64);
-            pb.set_message(format!("Encrypting file '{}'", file.display()))
-        };
-        vault.encrypt_directory_with_progress(path, &mut progress, Some(cancel_token))
+        let mut pb = Progress::new();
+        vault.encrypt_directory_with_progress(
+            path,
+            &mut |p, c, t| pb.update(p, c, t),
+            Some(cancel_token),
+        )
     }
 
     fn process_name(
@@ -217,12 +217,12 @@ impl FsHandler for Enc {
         name: &str,
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        let pb = create_progress_bar();
-        let mut progress = |file: &Path, curr, total| {
-            pb.set_position((curr * 100 / total) as u64);
-            pb.set_message(format!("Encrypting file '{}'", file.display()))
-        };
-        vault.encrypt_by_name_with_progress(name, &mut progress, Some(cancel_token))
+        let mut pb = Progress::new();
+        vault.encrypt_by_name_with_progress(
+            name,
+            &mut |p, c, t| pb.update(p, c, t),
+            Some(cancel_token),
+        )
     }
 
     fn get_names(&self) -> &[String] {
@@ -262,12 +262,12 @@ impl FsHandler for Dec {
         path: &Path,
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        let pb = create_progress_bar();
-        let mut progress = |file: &Path, curr, total| {
-            pb.set_position((curr * 100 / total) as u64);
-            pb.set_message(format!("Encrypting file '{}'", file.display()))
-        };
-        vault.decrypt_directory_with_progress(path, &mut progress, Some(cancel_token))
+        let mut pb = Progress::new();
+        vault.decrypt_directory_with_progress(
+            path,
+            &mut |p, c, t| pb.update(p, c, t),
+            Some(cancel_token),
+        )
     }
 
     fn process_name(
@@ -276,12 +276,12 @@ impl FsHandler for Dec {
         name: &str,
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
-        let pb = create_progress_bar();
-        let mut progress = |file: &Path, curr, total| {
-            pb.set_position((curr * 100 / total) as u64);
-            pb.set_message(format!("Encrypting file '{}'", file.display()))
-        };
-        vault.decrypt_by_name_with_progress(name, &mut progress, Some(cancel_token))
+        let mut pb = Progress::new();
+        vault.decrypt_by_name_with_progress(
+            name,
+            &mut |p, c, t| pb.update(p, c, t),
+            Some(cancel_token),
+        )
     }
 
     fn get_names(&self) -> &[String] {

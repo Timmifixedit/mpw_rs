@@ -1,13 +1,12 @@
 use crate::vault_processor::VaultState;
 use crate::vault_processor::enc_dec::print_error;
 use crate::vault_processor::handler::{Followup, Handler, Verbosity};
-use crate::vault_processor::util::create_progress_bar;
+use crate::vault_processor::util::Progress;
 use arboard::Clipboard;
 use clap::Args;
 use mpw_core::error::MpwError;
 use mpw_core::vault::{Vault, VaultError};
 use secure_string::SecureString;
-use std::path::Path;
 use std::process::exit;
 use std::sync::atomic::AtomicBool;
 
@@ -71,12 +70,10 @@ impl Handler for Lock {
         }
 
         println!("File encryption in progress. Please wait...");
-        let pb = create_progress_bar();
-        let mut progress = |file: &Path, curr, total| {
-            pb.set_position((curr * 100 / total) as u64);
-            pb.set_message(format!("Encrypting file '{}'", file.display()))
-        };
-        if let Err(err) = vault.lock_with_progress(&mut progress, Some(cancel_token)) {
+        let mut pb = Progress::new();
+        if let Err(err) =
+            vault.lock_with_progress(&mut |p, c, t| pb.update(p, c, t), Some(cancel_token))
+        {
             print_error(err, Verbosity::Normal);
         }
         (
