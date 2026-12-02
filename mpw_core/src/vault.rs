@@ -615,15 +615,15 @@ impl Vault {
         if !errors.empty() { Err(errors) } else { Ok(()) }
     }
 
-    fn operation_with_progress<F, P, O>(
+    fn operation_with_progress<F, P>(
         &self,
         dir_path: &Path,
         op: &mut F,
         on_progress: &mut P,
         cancel: Option<&AtomicBool>,
-    ) -> Result<(Vec<O>, VaultErrorStack), VaultErrorStack>
+    ) -> Result<(), VaultErrorStack>
     where
-        F: FnMut(&Path) -> Result<O, VaultError>,
+        F: FnMut(&Path) -> Result<(), VaultError>,
         P: FnMut(&Path, usize, usize),
     {
         if self.is_locked() {
@@ -637,83 +637,77 @@ impl Vault {
             Ok(())
         })?;
         let mut errors = VaultErrorStack::new();
-        let mut results = Vec::with_capacity(files.len());
         for (n, file) in files.iter().enumerate() {
             if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
                 errors.push(VaultError::ItemSkipped(EncryptionNoOp::OperationCancelled));
-                return Ok((results, errors));
+                return Err(errors);
             }
 
             on_progress(file, n, files.len());
-            match op(file) {
-                Ok(r) => {
-                    results.push(r);
-                }
-                Err(e) => {
-                    errors.push(e);
-                }
-            }
+            let _ = errors.add_if_error(op(file));
         }
 
-        Ok((results, errors))
-    }
-
-    pub fn encrypt_directory_with_progress(
-        &self,
-        dir_path: &Path,
-        on_progress: &mut impl FnMut(&Path, usize, usize),
-        cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        let (_, errors) = self.operation_with_progress(
-            dir_path,
-            &mut |p| self.encrypt_file(p),
-            on_progress,
-            cancel,
-        )?;
         if errors.empty() { Ok(()) } else { Err(errors) }
     }
 
-    pub fn encrypt_directory(
+    pub fn no_progress(_: &Path, _: usize, _: usize) {}
+
+    pub fn encrypt_directory<F, P>(
         &self,
         dir_path: &Path,
+        mut finalizer: Option<F>,
+        mut on_progress: Option<P>,
         cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        let (_, errors) = self.operation_with_progress(
+    ) -> Result<(), VaultErrorStack>
+    where
+        F: FnMut(TmpFileHandle),
+        P: FnMut(&Path, usize, usize),
+    {
+        self.operation_with_progress(
             dir_path,
-            &mut |p| self.encrypt_file(p),
-            &mut |_, _, _| (),
+            &mut |p| {
+                self.encrypt_file(p).map(|handle| {
+                    if let Some(f) = finalizer.as_mut() {
+                        f(handle)
+                    }
+                })
+            },
+            &mut |file, c, t| {
+                if let Some(p) = on_progress.as_mut() {
+                    p(file, c, t);
+                }
+            },
             cancel,
-        )?;
-        if errors.empty() { Ok(()) } else { Err(errors) }
+        )
     }
 
-    pub fn decrypt_directory_with_progress(
+    pub fn decrypt_directory<F, P>(
         &self,
         dir_path: &Path,
-        on_progress: &mut impl FnMut(&Path, usize, usize),
+        mut finalizer: Option<F>,
+        mut on_progress: Option<P>,
         cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        let (_, errors) = self.operation_with_progress(
+    ) -> Result<(), VaultErrorStack>
+    where
+        F: FnMut(TmpFileHandle),
+        P: FnMut(&Path, usize, usize),
+    {
+        self.operation_with_progress(
             dir_path,
-            &mut |p| self.decrypt_file(p),
-            on_progress,
+            &mut |p| {
+                self.decrypt_file(p).map(|handle| {
+                    if let Some(f) = finalizer.as_mut() {
+                        f(handle)
+                    }
+                })
+            },
+            &mut |file, c, t| {
+                if let Some(p) = on_progress.as_mut() {
+                    p(file, c, t);
+                }
+            },
             cancel,
-        )?;
-        if errors.empty() { Ok(()) } else { Err(errors) }
-    }
-
-    pub fn decrypt_directory(
-        &self,
-        dir_path: &Path,
-        cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        let (_, errors) = self.operation_with_progress(
-            dir_path,
-            &mut |p| self.decrypt_file(p),
-            &mut |_, _, _| (),
-            cancel,
-        )?;
-        if errors.empty() { Ok(()) } else { Err(errors) }
+        )
     }
 
     pub fn add_fs_entry(&mut self, path: PathBuf, name: String) -> Result<(), VaultError> {
@@ -758,35 +752,15 @@ impl Vault {
         Ok(())
     }
 
-    pub fn remove_fs_entry(
+    pub fn remove_fs_entry<F, P>(
         &mut self,
         name: &str,
-        cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        let entry = self
-            .file_list
-            .get(name)
-            .ok_or(VaultError::PathManagerError(
-                PathManagerError::EntryNotFound(name.to_string()),
-            ))?
-            .to_owned();
-        self.file_list.remove(name);
-        if entry.is_dir() {
-            self.decrypt_directory(&entry, cancel)?;
-        } else {
-            self.decrypt_file(&try_get_file_to_decrypt(&entry)?)?;
-        }
-
-        Ok(())
-    }
-
-    pub fn remove_fs_entry_with_progress<P>(
-        &mut self,
-        name: &str,
-        progress: &mut P,
+        finalizer: Option<F>,
+        mut progress: Option<P>,
         cancel: Option<&AtomicBool>,
     ) -> Result<(), VaultErrorStack>
     where
+        F: FnMut(TmpFileHandle),
         P: FnMut(&Path, usize, usize),
     {
         let entry = self
@@ -798,23 +772,27 @@ impl Vault {
             .to_owned();
         self.file_list.remove(name);
         if entry.is_dir() {
-            self.decrypt_directory_with_progress(&entry, progress, cancel)?;
+            self.decrypt_directory(&entry, finalizer, progress, cancel)?;
         } else {
             let entry = &try_get_file_to_decrypt(&entry)?;
             self.decrypt_file(entry)?;
-            progress(entry, 1, 1);
+            if let Some(p) = progress.as_mut() {
+                p(entry, 1, 1);
+            }
         }
 
         Ok(())
     }
 
-    fn encrypt_by_name_internal<P>(
+    pub fn encrypt_by_name<F, P>(
         &self,
         name: &str,
-        progress: Option<&mut P>,
+        finalizer: Option<F>,
+        mut progress: Option<P>,
         cancel: Option<&AtomicBool>,
     ) -> Result<(), VaultErrorStack>
     where
+        F: FnMut(TmpFileHandle),
         P: FnMut(&Path, usize, usize),
     {
         let entry = self
@@ -824,12 +802,7 @@ impl Vault {
                 PathManagerError::EntryNotFound(name.to_string()),
             ))?;
         if entry.is_dir() {
-            match progress {
-                Some(p) => self.encrypt_directory_with_progress(entry, p, cancel)?,
-                None => {
-                    self.encrypt_directory_with_progress(entry, &mut |_, _, _| -> () {}, cancel)?
-                }
-            }
+            self.encrypt_directory(entry, finalizer, progress, cancel)?;
         } else {
             if !entry.exists() && encrypted_file_path(&entry).0.exists() {
                 return Err(VaultError::ItemSkipped(EncryptionNoOp::AlreadyEncrypted(
@@ -838,7 +811,7 @@ impl Vault {
                 .into());
             }
             self.encrypt_file(entry)?;
-            if let Some(p) = progress {
+            if let Some(p) = progress.as_mut() {
                 p(&entry, 1, 1);
             }
         }
@@ -846,30 +819,15 @@ impl Vault {
         Ok(())
     }
 
-    pub fn encrypt_by_name(
+    pub fn decrypt_by_name<F, P>(
         &self,
         name: &str,
-        cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        self.encrypt_by_name_internal::<fn(&Path, usize, usize)>(name, None, cancel)
-    }
-
-    pub fn encrypt_by_name_with_progress(
-        &self,
-        name: &str,
-        progress_callback: &mut impl FnMut(&Path, usize, usize),
-        cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        self.encrypt_by_name_internal(name, Some(progress_callback), cancel)
-    }
-
-    fn decrypt_by_name_internal<P>(
-        &self,
-        name: &str,
-        progress: Option<&mut P>,
+        finalizer: Option<F>,
+        mut progress: Option<P>,
         cancel: Option<&AtomicBool>,
     ) -> Result<(), VaultErrorStack>
     where
+        F: FnMut(TmpFileHandle),
         P: FnMut(&Path, usize, usize),
     {
         let entry = self
@@ -879,13 +837,10 @@ impl Vault {
                 PathManagerError::EntryNotFound(name.to_string()),
             ))?;
         if entry.is_dir() {
-            match progress {
-                Some(p) => self.decrypt_directory_with_progress(entry, p, cancel)?,
-                None => self.decrypt_directory_with_progress(entry, &mut |_, _, _| {}, cancel)?,
-            }
+            self.decrypt_directory(entry, finalizer, progress, cancel)?;
         } else {
             self.decrypt_file(&try_get_file_to_decrypt(&entry)?)?;
-            if let Some(p) = progress {
+            if let Some(p) = progress.as_mut() {
                 p(entry, 1, 1);
             }
         }
@@ -893,33 +848,18 @@ impl Vault {
         Ok(())
     }
 
-    pub fn decrypt_by_name(
-        &self,
-        name: &str,
-        cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        self.decrypt_by_name_internal::<fn(&Path, usize, usize)>(name, None, cancel)
-    }
-
-    pub fn decrypt_by_name_with_progress(
-        &self,
-        name: &str,
-        progress_callback: &mut impl FnMut(&Path, usize, usize),
-        cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        self.decrypt_by_name_internal(name, Some(progress_callback), cancel)
-    }
-
     pub fn quick_lock(&mut self) {
         self.master_key = None;
     }
 
-    fn lock_internal<P>(
+    pub fn lock<F, P>(
         &mut self,
+        mut finalizer: Option<F>,
         mut progress: Option<P>,
         cancel: Option<&AtomicBool>,
     ) -> Result<(), VaultErrorStack>
     where
+        F: FnMut(TmpFileHandle) -> (),
         P: FnMut(&Path, usize, usize),
     {
         if self.is_locked() {
@@ -928,35 +868,16 @@ impl Vault {
 
         let mut err = VaultErrorStack::new();
         for (name, _) in self.file_list.iter() {
-            match progress.as_mut() {
-                Some(p) => {
-                    let _ =
-                        err.append_if_error(self.encrypt_by_name_with_progress(name, p, cancel));
-                }
-                None => {
-                    let _ = err.append_if_error(self.encrypt_by_name_with_progress(
-                        name,
-                        &mut |_, _, _| {},
-                        cancel,
-                    ));
-                }
-            }
+            let _ = err.append_if_error(self.encrypt_by_name(
+                name,
+                finalizer.as_mut(),
+                progress.as_mut(),
+                cancel,
+            ));
         }
 
         self.master_key = None;
         if !err.empty() { Err(err) } else { Ok(()) }
-    }
-
-    pub fn lock(&mut self, cancel: Option<&AtomicBool>) -> Result<(), VaultErrorStack> {
-        self.lock_internal::<fn(&Path, usize, usize)>(None, cancel)
-    }
-
-    pub fn lock_with_progress(
-        &mut self,
-        progress: &mut impl FnMut(&Path, usize, usize),
-        cancel: Option<&AtomicBool>,
-    ) -> Result<(), VaultErrorStack> {
-        self.lock_internal(Some(progress), cancel)
     }
 }
 

@@ -11,7 +11,7 @@ use mpw_core::path_manager::Search;
 use mpw_core::vault::Vault;
 use rustyline::Context;
 use rustyline::completion::{Completer, extract_word};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
 pub struct ReleaseCompleter<'v> {
@@ -109,9 +109,11 @@ impl Handler for Release {
     ) -> (VaultState, Followup) {
         for name in self.names {
             let mut pb = Progress::new();
-            if let Err(err) = vault.remove_fs_entry_with_progress(
+            let mut handlers = Vec::new();
+            if let Err(err) = vault.remove_fs_entry(
                 &name,
-                &mut |p, c, t| pb.update(p, c, t),
+                Some(|h| handlers.push(h)),
+                Some(|p: &Path, c, t| pb.update(p, c, t)),
                 Some(cancel),
             ) {
                 print_error(err, self.verbose.clone());

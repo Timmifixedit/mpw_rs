@@ -1,7 +1,7 @@
 use crate::file_name_completer::FilenameCompleter;
+use crate::vault_processor::VaultState;
 use crate::vault_processor::handler::{Followup, Handler, Verbosity};
 use crate::vault_processor::util::{Progress, list_candidates};
-use crate::vault_processor::VaultState;
 use arboard::Clipboard;
 use clap::Args;
 use mpw_core::path_manager::Search;
@@ -204,9 +204,11 @@ impl FsHandler for Enc {
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
         let mut pb = Progress::new();
-        vault.encrypt_directory_with_progress(
+        let mut handles = Vec::new();
+        vault.encrypt_directory(
             path,
-            &mut |p, c, t| pb.update(p, c, t),
+            Some(|h| handles.push(h)),
+            Some(|p: &Path, c, t| pb.update(p, c, t)),
             Some(cancel_token),
         )
     }
@@ -218,9 +220,11 @@ impl FsHandler for Enc {
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
         let mut pb = Progress::new();
-        vault.encrypt_by_name_with_progress(
+        let mut handles = Vec::new();
+        vault.encrypt_by_name(
             name,
-            &mut |p, c, t| pb.update(p, c, t),
+            Some(|h| handles.push(h)),
+            Some(|p: &Path, c, t| pb.update(p, c, t)),
             Some(cancel_token),
         )
     }
@@ -263,9 +267,11 @@ impl FsHandler for Dec {
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
         let mut pb = Progress::new();
-        vault.decrypt_directory_with_progress(
+        let mut handles = Vec::new();
+        vault.decrypt_directory(
             path,
-            &mut |p, c, t| pb.update(p, c, t),
+            Some(|h| handles.push(h)),
+            Some(|p: &Path, c, t| pb.update(p, c, t)),
             Some(cancel_token),
         )
     }
@@ -277,9 +283,11 @@ impl FsHandler for Dec {
         cancel_token: &AtomicBool,
     ) -> Result<(), VaultErrorStack> {
         let mut pb = Progress::new();
-        vault.decrypt_by_name_with_progress(
+        let mut handles = Vec::new();
+        vault.decrypt_by_name(
             name,
-            &mut |p, c, t| pb.update(p, c, t),
+            Some(|h| handles.push(h)),
+            Some(|p: &Path, c, t| pb.update(p, c, t)),
             Some(cancel_token),
         )
     }

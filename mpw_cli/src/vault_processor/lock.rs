@@ -7,6 +7,7 @@ use clap::Args;
 use mpw_core::error::MpwError;
 use mpw_core::vault::{Vault, VaultError};
 use secure_string::SecureString;
+use std::path::Path;
 use std::process::exit;
 use std::sync::atomic::AtomicBool;
 
@@ -71,9 +72,12 @@ impl Handler for Lock {
 
         println!("File encryption in progress. Please wait...");
         let mut pb = Progress::new();
-        if let Err(err) =
-            vault.lock_with_progress(&mut |p, c, t| pb.update(p, c, t), Some(cancel_token))
-        {
+        let mut handles = Vec::new();
+        if let Err(err) = vault.lock(
+            Some(|h| handles.push(h)),
+            Some(|p: &Path, c, t| pb.update(p, c, t)),
+            Some(cancel_token),
+        ) {
             print_error(err, Verbosity::Normal);
         }
         (
