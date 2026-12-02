@@ -166,8 +166,6 @@ fn encrypted_file_path(file_path: &Path) -> (PathBuf, PathBuf) {
 
 fn try_get_file_to_decrypt(file_path: &Path) -> VaultResult<PathBuf> {
     let (encrypted, _) = encrypted_file_path(file_path);
-    println!("path: {:?}", file_path);
-    println!("encrypted: {:?}", encrypted);
     if file_path.exists() && !encrypted.exists() {
         return Err(EncryptionNoOp::NotEncrypted(file_path.to_string_lossy().to_string()).into());
     }
