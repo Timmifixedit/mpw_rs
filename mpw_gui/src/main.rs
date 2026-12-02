@@ -18,6 +18,7 @@ enum Message {
     EscapePressed,
     EnterPressed,
     CtrlCPressed,
+    TabPressed(bool),
     NoOp,
 }
 
@@ -61,6 +62,11 @@ fn events(_: &State) -> Subscription<Message> {
             key: Key::Named(Named::Enter),
             ..
         } => Message::EnterPressed,
+        Kevt::KeyPressed {
+            physical_key: Physical::Code(Code::Tab),
+            modifiers,
+            ..
+        } => Message::TabPressed(modifiers.shift()),
         _ => Message::NoOp,
     })
 }
@@ -126,6 +132,13 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
             Task::none()
         }
         Message::CtrlCPressed => handle_page_result(state.current_page.handle_ctrl_c(), state),
+        Message::TabPressed(rev) => {
+            if rev {
+                iced::widget::operation::focus_previous()
+            } else {
+                iced::widget::operation::focus_next()
+            }
+        }
         Message::NoOp => Task::none(),
     }
 }
