@@ -104,6 +104,12 @@ impl Passwords {
             .into()
     }
 
+    fn select_new(&mut self, id: ItemId) {
+        self.search_string = "".into();
+        self.pw_list.select(id);
+        self.pw_info.update_info("".into(), "".into(), "".into());
+    }
+
     pub fn update(&mut self, message: Message) -> PageMessage<Message> {
         match message {
             Message::SearchChanged(search) => {
@@ -152,10 +158,13 @@ impl Passwords {
                 self.pw_list.update_entry(id, new_name);
             }
             Message::AddPressed => {
+                if let Some(id) = self.pw_list.get_empty() {
+                    self.select_new(id);
+                    return no_op!();
+                }
+
                 let added = self.pw_list.add_item("".into());
-                self.search_string = "".into();
-                self.pw_list.select(added);
-                self.pw_info.update_info("".into(), "".into(), "".into());
+                self.select_new(added);
             }
             Message::RemovePressed => {
                 if let Some((id, name)) = self.pw_list.selected_item() {

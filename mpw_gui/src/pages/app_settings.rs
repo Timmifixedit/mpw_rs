@@ -114,6 +114,12 @@ impl AppSettingsPage {
         )
     }
 
+    fn select_new(&mut self, id: ItemId) {
+        self.search_string = "".into();
+        self.list_view.select(id);
+        self.vault_item_detail.update_info("".into(), "".into(), false);
+    }
+
     pub fn update(&mut self, message: Message) -> PageMessage<Message> {
         match message {
             Message::ListBox(msg) => {
@@ -173,11 +179,13 @@ impl AppSettingsPage {
                 res?;
             }
             Message::AddPressed => {
+                if let Some(id) = self.list_view.get_empty() {
+                    self.select_new(id);
+                    return no_op!();
+                }
+
                 let added = self.list_view.add_item("".into());
-                self.search_string = "".into();
-                self.list_view.select(added);
-                self.vault_item_detail
-                    .update_info("".into(), "".into(), false);
+                self.select_new(added);
             }
             Message::RemovePressed => {
                 if let Some((id, name)) = self.list_view.selected_item() {

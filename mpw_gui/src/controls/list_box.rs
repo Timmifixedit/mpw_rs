@@ -103,7 +103,7 @@ impl<T: AsRef<str>> ListBox<T> {
             self.display_items.remove(&(old.as_ref().to_string(), id));
         }
     }
-    
+
     pub fn get_item(&self, id: ItemId) -> Option<&T> {
         self.items.get(&id)
     }
@@ -119,5 +119,12 @@ impl<T: AsRef<str>> ListBox<T> {
 
     pub fn unselect(&mut self) {
         self.selected = None;
+    }
+
+    pub fn get_empty(&self) -> Option<ItemId> {
+        self.items
+            .iter()
+            .find(|(_, item)| item.as_ref().is_empty())
+            .map(|(id, _)| *id)
     }
 }
