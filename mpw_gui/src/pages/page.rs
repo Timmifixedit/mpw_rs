@@ -109,4 +109,13 @@ impl Page {
             _ => no_op!(),
         }
     }
+
+    pub fn handle_enter(&mut self) -> PageResult {
+        match self {
+            Page::Login(page) => {
+                map_message!(page.handle_enter(), PageEvent::Login)
+            }
+            _ => no_op!(),
+        }
+    }
 }

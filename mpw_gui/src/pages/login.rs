@@ -3,7 +3,7 @@ use crate::dialogs::login::DialogResult;
 use crate::dialogs::message::{MessageDialog, MessageType};
 use crate::dialogs::{create_vault, login};
 use crate::pages::app_settings::AppSettingsPage;
-use crate::pages::page::{Page, PageMessage};
+use crate::pages::page::{Page, PageMessage, PageResult};
 use crate::pages::vault::VaultPage;
 use crate::{dialogs, no_op};
 use iced::widget::{button, container, pick_list, stack, svg, text};
@@ -248,37 +248,40 @@ impl LoginPage {
         }
     }
 
+    fn open_login_dialog(&mut self) -> PageMessage<Message> {
+        if let Some(vault_name) = self.selected_vault.as_ref() {
+            let vault_path = self.vault_entries.get(vault_name).unwrap().to_owned();
+            let (dialog, task) = Self::load_or_create_vault(vault_path)?;
+            self.dialog = dialog;
+            Ok((None, dialogs![], task))
+        } else {
+            no_op!()
+        }
+    }
+
     pub fn update(&mut self, message: Message) -> PageMessage<Message> {
         match message {
-            Message::LoadPressed => {
-                if let Some(vault_name) = self.selected_vault.as_ref() {
-                    let vault_path = self.vault_entries.get(vault_name).unwrap().to_owned();
-                    let (dialog, task) = Self::load_or_create_vault(vault_path)?;
-                    self.dialog = dialog;
-                    return Ok((None, dialogs![], task));
-                }
-            }
+            Message::LoadPressed => self.open_login_dialog(),
             Message::VaultSelected(v_name) => {
                 self.selected_vault = Some(v_name);
+                no_op!()
             }
-            Message::DialogMessage(msg) => {
-                return self.handle_dialog_message(msg);
-            }
+            Message::DialogMessage(msg) => self.handle_dialog_message(msg),
 
-            Message::SettingsPressed => {
-                return Ok((
-                    Page::Settings(AppSettingsPage::new(self.vault_entries.clone())).into(),
-                    dialogs![],
-                    Task::none(),
-                ));
-            }
-            Message::InitialPwList(_) => {}
+            Message::SettingsPressed => Ok((
+                Page::Settings(AppSettingsPage::new(self.vault_entries.clone())).into(),
+                dialogs![],
+                Task::none(),
+            )),
+            Message::InitialPwList(_) => no_op!(),
         }
-
-        no_op!()
     }
 
     pub fn handle_escape(&mut self) {
         self.dialog = Dialog::None;
+    }
+
+    pub fn handle_enter(&mut self) -> PageMessage<Message> {
+        self.open_login_dialog()
     }
 }

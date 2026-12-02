@@ -128,8 +128,10 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
                 .is_some_and(|d| matches!(d, Dialog::Message(_)))
             {
                 state.info_dialog.take_next();
+                Task::none()
+            } else {
+                handle_page_result(state.current_page.handle_enter(), state)
             }
-            Task::none()
         }
         Message::CtrlCPressed => handle_page_result(state.current_page.handle_ctrl_c(), state),
         Message::TabPressed(rev) => {
