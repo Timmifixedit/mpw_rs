@@ -153,6 +153,10 @@ impl DialogStack {
     pub fn push(&mut self, dialog: Dialog) {
         self.dialogs.push(dialog);
     }
+
+    pub fn push_all(&mut self, dialogs: DialogStack) {
+        self.dialogs.extend(dialogs.dialogs);
+    }
 }
 
 #[macro_export]

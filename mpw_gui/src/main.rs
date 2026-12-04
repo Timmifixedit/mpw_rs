@@ -6,6 +6,7 @@ mod util;
 use iced::{Result, Subscription, Task, Theme};
 
 use crate::dialogs::base::{Dialog, DialogStack};
+use crate::dialogs::{base, confirmation};
 use crate::pages::login::LoginPage;
 use crate::pages::page::{Page, PageResult};
 use dialogs::base::DialogResult;
@@ -14,7 +15,7 @@ use iced::Element;
 #[derive(Clone)]
 enum Message {
     Page(pages::page::PageEvent),
-    Dialog(dialogs::base::Message),
+    Dialog(base::Message),
     EscapePressed,
     EnterPressed,
     CtrlCPressed,
@@ -82,7 +83,7 @@ fn handle_page_result(result: PageResult, state: &mut State) -> Task<Message> {
             task.map(Message::Page)
         }
         Err(err) => {
-            state.info_dialog = err.into();
+            state.info_dialog.push(err.into());
             Task::none()
         }
     }
@@ -113,14 +114,19 @@ fn update(state: &mut State, message: Message) -> Task<Message> {
 
             Task::none()
         }
-        Message::EscapePressed => {
-            if state.info_dialog.next().is_some() {
+        Message::EscapePressed => match state.info_dialog.next() {
+            Some(Dialog::Confirmation(_)) => Task::done(Message::Dialog(
+                base::Message::Confirmation(confirmation::Message::Cancel),
+            )),
+            Some(Dialog::Message(_)) => {
                 state.info_dialog.take_next();
-            } else {
-                state.current_page.handle_escape();
+                Task::none()
             }
-            Task::none()
-        }
+            None => {
+                state.current_page.handle_escape();
+                Task::none()
+            }
+        },
         Message::EnterPressed => {
             if state
                 .info_dialog
