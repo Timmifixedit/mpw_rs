@@ -12,14 +12,14 @@ pub enum Message {
     PathChanged(PathBuf),
 }
 
-pub struct VaultDetailsView {
+pub struct PathEntryDetails {
     name: String,
     path: PathBuf,
     is_default: bool,
     modified: bool,
 }
 
-impl VaultDetailsView {
+impl PathEntryDetails {
     pub fn new() -> Self {
         Self {
             name: String::new(),
@@ -29,23 +29,29 @@ impl VaultDetailsView {
         }
     }
 
-    pub fn view(&self) -> Element<'_, Message> {
+    pub fn view(&self, show_default_box: bool) -> Element<'_, Message> {
         container(
             column![
                 row![
-                    text("Vault Name").align_x(Alignment::Start),
+                    text("Name").align_x(Alignment::Start),
                     space().width(Length::Fill),
-                    row![
-                        checkbox(self.is_default).on_toggle(Message::DefaultToggled),
-                        text("default"),
-                    ]
-                    .spacing(5)
-                    .align_y(Alignment::Center)
+                    if show_default_box {
+                        container(
+                            row![
+                                checkbox(self.is_default).on_toggle(Message::DefaultToggled),
+                                container(text("default"))
+                            ]
+                            .spacing(5)
+                            .align_y(Alignment::Center),
+                        )
+                    } else {
+                        container(space())
+                    }
                 ],
                 text_input("Enter a name", &self.name)
                     .on_input(Message::NameChanged)
                     .size(16),
-                text("Path to Vault").align_x(Alignment::Start),
+                text("Path").align_x(Alignment::Start),
                 row![
                     text_input("Enter a path", &self.path.to_string_lossy())
                         .on_input(|val| Message::PathChanged(val.into()))

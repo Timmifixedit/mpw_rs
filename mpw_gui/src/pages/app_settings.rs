@@ -1,8 +1,8 @@
 use crate::controls::entry_list;
 use crate::controls::entry_list::{EntryList, Event};
 use crate::controls::list_box::ItemId;
-use crate::controls::vault_details;
-use crate::controls::vault_details::VaultDetailsView;
+use crate::controls::path_entry_details;
+use crate::controls::path_entry_details::PathEntryDetails;
 use crate::dialogs::base::DialogStack;
 use crate::dialogs::confirmation::{ConfirmationDialog, DialogResult};
 use crate::dialogs::message::{MessageDialog, MessageType};
@@ -21,7 +21,7 @@ use std::sync::{Arc, Mutex, RwLock};
 #[derive(Clone)]
 pub enum Message {
     List(entry_list::Message),
-    DetailView(vault_details::Message),
+    DetailView(path_entry_details::Message),
     SaveCompleted(Result<(), MessageDialog>),
     ClosePressed,
     Focus(pages::login::Message),
@@ -31,7 +31,7 @@ pub struct AppSettingsPage {
     vault_entries: Arc<RwLock<PathManager>>,
     config_file_mutex: Arc<Mutex<()>>,
     vaults: EntryList,
-    vault_item_detail: VaultDetailsView,
+    vault_item_detail: PathEntryDetails,
     pending_entry: Option<ItemId>,
 }
 
@@ -42,14 +42,14 @@ impl AppSettingsPage {
             vault_entries: Arc::new(vault_entries.into()),
             config_file_mutex: Arc::new(().into()),
             vaults,
-            vault_item_detail: VaultDetailsView::new(),
+            vault_item_detail: PathEntryDetails::new(),
             pending_entry: None,
         }
     }
 
     pub fn view(&self) -> Element<'_, Message> {
         let list_column = self.vaults.view(
-            self.vault_item_detail.view().map(Message::DetailView),
+            self.vault_item_detail.view(true).map(Message::DetailView),
             Message::List,
         );
         container(column![
