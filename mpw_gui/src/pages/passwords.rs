@@ -1,23 +1,21 @@
-use crate::controls::list_box::{ItemId, ListBox};
+use crate::controls::entry_list::{EntryList, Event};
+use crate::controls::list_box::ItemId;
 use crate::controls::pw_details::PasswordDetails;
-use crate::controls::{list_box, pw_details};
+use crate::controls::{entry_list, pw_details};
 use crate::dialogs::base::DialogStack;
 use crate::dialogs::confirmation::{ConfirmationDialog, DialogResult};
-use crate::dialogs::message::{MessageDialog, MessageType};
+use crate::dialogs::message::MessageDialog;
 use crate::pages::page::PageMessage;
 use crate::util::vault_handler::VaultHandler;
 use crate::{dialogs, no_op};
-use iced::widget::{button, container, row, space, text_input};
-use iced::{Alignment, Element, Length, Task};
+use iced::widget::container;
+use iced::{Element, Length, Task};
 use mpw_core::path_manager::Search;
 use secure_string::SecureString;
 
 #[derive(Clone)]
 pub enum Message {
-    AddPressed,
-    RemovePressed,
-    SearchChanged(String),
-    ListBox(list_box::Message),
+    List(entry_list::Message),
     PwInfo(pw_details::Message),
     PwRetrieved(Result<(String, SecureString, Option<String>), MessageDialog>),
     PwUpdated(Result<(ItemId, String), MessageDialog>),
@@ -34,9 +32,8 @@ enum ConfirmedAction {
 
 pub struct Passwords {
     vault_handler: VaultHandler,
-    pw_list: ListBox<String>,
+    pw_list: EntryList,
     pw_info: PasswordDetails,
-    search_string: String,
     confirmation_action: ConfirmedAction,
 }
 
@@ -54,8 +51,7 @@ impl Passwords {
         (
             Passwords {
                 vault_handler,
-                pw_list: ListBox::new(vec![]),
-                search_string: String::new(),
+                pw_list: EntryList::new(vec![]),
                 pw_info: PasswordDetails::new(),
                 confirmation_action: ConfirmedAction::None,
             },
@@ -64,67 +60,41 @@ impl Passwords {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let list_column = container(
-            iced::widget::column![
-                container(
-                    row![
-                        text_input("Search", &self.search_string)
-                            .width(Length::Fixed(300.0))
-                            .on_input(Message::SearchChanged),
-                        button("Add").on_press(Message::AddPressed),
-                        button("Remove").on_press(Message::RemovePressed)
-                    ]
-                    .spacing(10)
-                )
-                .align_x(Alignment::Start),
-                row![
-                    container(
-                        self.pw_list
-                            .view(Some(|name: &str| name
-                                .to_lowercase()
-                                .contains(&self.search_string.to_lowercase())))
-                            .map(Message::ListBox)
-                    )
-                    .width(Length::FillPortion(2)),
-                    if self.pw_list.selected_item().is_some() {
-                        self.pw_info.view().map(Message::PwInfo)
-                    } else {
-                        container(space()).width(Length::FillPortion(1)).into()
-                    }
-                ]
-                .spacing(20)
-                .align_y(Alignment::Start)
-            ]
-            .spacing(10),
-        )
-        .padding(10);
+        let list_column = self
+            .pw_list
+            .view(self.pw_info.view().map(Message::PwInfo), Message::List);
         container(list_column)
             .width(Length::Fill)
             .height(Length::Fill)
             .into()
     }
 
-    fn select_new(&mut self, id: ItemId) {
-        self.search_string = "".into();
-        self.pw_list.select(id);
-        self.pw_info.update_info("".into(), "".into(), "".into());
-    }
-
     pub fn update(&mut self, message: Message) -> PageMessage<Message> {
         match message {
-            Message::SearchChanged(search) => {
-                self.search_string = search;
-            }
-            Message::ListBox(msg) => {
-                self.pw_list.update(msg);
-                if let Some((_, name)) = self.pw_list.selected_item() {
+            Message::List(msg) => match self.pw_list.update(msg) {
+                Event::ItemSelected(_, name) => {
                     if name == "" {
                         self.pw_info.update_info("".into(), "".into(), "".into());
                     } else {
                         return Ok((None, dialogs![], self.spawn_retrieve_pw_task(name.clone())));
                     }
                 }
-            }
+                Event::DraftSelected(_) => {
+                    self.pw_info.update_info("".into(), "".into(), "".into());
+                }
+                Event::RemoveRequested(id, name) => {
+                    if name == "" {
+                        self.pw_list.remove_entry(id);
+                    } else {
+                        self.confirmation_action = ConfirmedAction::Remove;
+                        return ConfirmationDialog::new_request(
+                            format!("Do you really want to delete the password '{name}'?"),
+                            false,
+                        );
+                    }
+                }
+                Event::None => {}
+            },
             Message::PwRetrieved(res) => {
                 let (name, pw, login) = res?;
                 self.pw_info
@@ -156,28 +126,6 @@ impl Passwords {
             Message::PwUpdated(res) => {
                 let (id, new_name) = res?;
                 self.pw_list.update_entry(id, new_name);
-            }
-            Message::AddPressed => {
-                if let Some(id) = self.pw_list.get_empty() {
-                    self.select_new(id);
-                    return no_op!();
-                }
-
-                let added = self.pw_list.add_item("".into());
-                self.select_new(added);
-            }
-            Message::RemovePressed => {
-                if let Some((id, name)) = self.pw_list.selected_item() {
-                    if name == "" {
-                        self.pw_list.remove_entry(id);
-                    } else {
-                        self.confirmation_action = ConfirmedAction::Remove;
-                        return ConfirmationDialog::new_request(
-                            format!("Do you really want to delete the password '{name}'?"),
-                            false,
-                        );
-                    }
-                }
             }
             Message::PwDeleted(res) => {
                 res?;

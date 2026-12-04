@@ -1,7 +1,8 @@
-use crate::controls::list_box;
-use crate::controls::list_box::{ItemId, ListBox};
+use crate::controls::entry_list::{EntryList, Event};
+use crate::controls::list_box::ItemId;
 use crate::controls::vault_details;
 use crate::controls::vault_details::VaultDetailsView;
+use crate::controls::entry_list;
 use crate::dialogs::base::DialogStack;
 use crate::dialogs::confirmation::{ConfirmationDialog, DialogResult};
 use crate::dialogs::message::{MessageDialog, MessageType};
@@ -10,8 +11,8 @@ use crate::pages::page::{Page, PageMessage};
 use crate::{dialogs, no_op, pages};
 use iced::Element;
 use iced::Task;
-use iced::widget::{button, column, container, row, space, text_input};
-use iced::{Alignment, Length};
+use iced::widget::{button, column, container};
+use iced::Length;
 use mpw_core::config::get_config_path;
 use mpw_core::path_manager::PathManager;
 use std::path::Path;
@@ -19,10 +20,7 @@ use std::sync::{Arc, Mutex, RwLock};
 
 #[derive(Clone)]
 pub enum Message {
-    AddPressed,
-    RemovePressed,
-    SearchChanged(String),
-    ListBox(list_box::Message),
+    List(entry_list::Message),
     DetailView(vault_details::Message),
     SaveCompleted(Result<(), MessageDialog>),
     ClosePressed,
@@ -32,59 +30,26 @@ pub enum Message {
 pub struct AppSettingsPage {
     vault_entries: Arc<RwLock<PathManager>>,
     config_file_mutex: Arc<Mutex<()>>,
-    list_view: ListBox<String>,
+    vaults: EntryList,
     vault_item_detail: VaultDetailsView,
-    search_string: String,
 }
 
 impl AppSettingsPage {
     pub fn new(vault_entries: PathManager) -> Self {
-        let list_view = ListBox::new(vault_entries.names().map(|s| s.to_string()));
+        let vaults = EntryList::new(vault_entries.names().map(|s| s.to_string()));
         Self {
             vault_entries: Arc::new(vault_entries.into()),
             config_file_mutex: Arc::new(().into()),
-            list_view,
+            vaults,
             vault_item_detail: VaultDetailsView::new(),
-            search_string: String::new(),
         }
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let list_column = container(
-            column![
-                container(
-                    row![
-                        text_input("Search", &self.search_string)
-                            .width(Length::Fixed(300.0))
-                            .on_input(Message::SearchChanged),
-                        button("Add").on_press(Message::AddPressed),
-                        button("Remove").on_press(Message::RemovePressed)
-                    ]
-                    .spacing(10)
-                )
-                .align_x(Alignment::Start),
-                row![
-                    container(
-                        self.list_view
-                            .view(Some(|name: &str| name
-                                .to_lowercase()
-                                .contains(&self.search_string.to_lowercase())))
-                            .map(Message::ListBox)
-                    )
-                    .width(Length::FillPortion(2)),
-                    if self.list_view.selected_item().is_some() {
-                        container(self.vault_item_detail.view().map(Message::DetailView))
-                            .width(Length::FillPortion(1))
-                    } else {
-                        container(space()).width(Length::FillPortion(1)).into()
-                    }
-                ]
-                .spacing(20)
-                .align_y(Alignment::Start)
-            ]
-            .spacing(10),
-        )
-        .padding(10);
+        let list_column = self.vaults.view(
+            self.vault_item_detail.view().map(Message::DetailView),
+            Message::List,
+        );
         container(column![
             container(list_column)
                 .width(Length::Fill)
@@ -114,30 +79,41 @@ impl AppSettingsPage {
         )
     }
 
-    fn select_new(&mut self, id: ItemId) {
-        self.search_string = "".into();
-        self.list_view.select(id);
-        self.vault_item_detail.update_info("".into(), "".into(), false);
-    }
-
     pub fn update(&mut self, message: Message) -> PageMessage<Message> {
         match message {
-            Message::ListBox(msg) => {
-                self.list_view.update(msg);
-                if let Some((_, name)) = self.list_view.selected_item() {
-                    self.vault_item_detail.update_info(
-                        name.clone(),
-                        self.vault_entries
-                            .read()
-                            .expect("path manager lock poisoned")
-                            .get(name)
-                            .unwrap_or(Path::new(""))
-                            .to_owned(),
-                        self.vault_entries
-                            .read()
-                            .expect("path manager lock poisoned")
-                            .is_default(name),
-                    );
+            Message::List(msg) => {
+                match self.vaults.update(msg) {
+                    Event::ItemSelected(_, name) => {
+                        self.vault_item_detail.update_info(
+                            name.clone(),
+                            self.vault_entries
+                                .read()
+                                .expect("path manager lock poisoned")
+                                .get(&name)
+                                .unwrap_or(Path::new(""))
+                                .to_owned(),
+                            self.vault_entries
+                                .read()
+                                .expect("path manager lock poisoned")
+                                .is_default(&name),
+                        );
+                    }
+                    Event::DraftSelected(_) => {
+                        self.vault_item_detail
+                            .update_info("".into(), "".into(), false);
+                    }
+                    Event::RemoveRequested(id, name) => {
+                        return if name == "" {
+                            Ok((None, dialogs![], self.remove_entry(id)))
+                        } else {
+                            ConfirmationDialog::new_request(
+                                //TODO id
+                                format!("Remove vault entry '{name}'?").into(),
+                                false,
+                            )
+                        };
+                    }
+                    Event::None => {}
                 }
             }
             Message::ClosePressed => {
@@ -146,7 +122,7 @@ impl AppSettingsPage {
             }
             Message::DetailView(msg) => {
                 if self.vault_item_detail.update(msg) {
-                    let (id, orig_name) = self.list_view.selected_item().expect("No selected item");
+                    let (id, orig_name) = self.vaults.selected_item().expect("No selected item");
                     if orig_name == self.vault_item_detail.get_name() {
                         self.vault_entries
                             .write()
@@ -169,7 +145,7 @@ impl AppSettingsPage {
                             .write()
                             .expect("path manager lock poisoned")
                             .remove(orig_name);
-                        self.list_view
+                        self.vaults
                             .update_entry(id, self.vault_item_detail.get_name().to_string());
                     }
                     return Ok((None, dialogs![], self.save_entries()));
@@ -178,52 +154,28 @@ impl AppSettingsPage {
             Message::SaveCompleted(res) => {
                 res?;
             }
-            Message::AddPressed => {
-                if let Some(id) = self.list_view.get_empty() {
-                    self.select_new(id);
-                    return no_op!();
-                }
-
-                let added = self.list_view.add_item("".into());
-                self.select_new(added);
-            }
-            Message::RemovePressed => {
-                if let Some((id, name)) = self.list_view.selected_item() {
-                    return if name == "" {
-                        Ok((None, dialogs![], self.remove_entry(id)))
-                    } else {
-                        ConfirmationDialog::new_request(
-                            format!("Remove vault entry '{name}'?").into(),
-                            false,
-                        )
-                    };
-                }
-            }
-            Message::SearchChanged(search_string) => {
-                self.search_string = search_string;
-            }
             Message::Focus(_) => {}
         }
         no_op!()
     }
 
     pub fn handle_escape(&mut self) {
-        self.list_view.unselect();
+        self.vaults.unselect();
     }
 
     fn remove_entry(&mut self, id: ItemId) -> Task<Message> {
         let need_write = self
-            .list_view
+            .vaults
             .get_item(id)
             .is_some_and(|name| !name.is_empty());
-        if let Some(name) = self.list_view.get_item(id) {
+        if let Some(name) = self.vaults.get_item(id) {
             self.vault_entries
                 .write()
                 .expect("path manager lock poisoned")
                 .remove(name);
         }
 
-        self.list_view.remove_entry(id);
+        self.vaults.remove_entry(id);
         if need_write {
             self.save_entries()
         } else {
@@ -233,7 +185,8 @@ impl AppSettingsPage {
 
     pub fn react_to_dialog(&mut self, res: DialogResult) -> Task<Message> {
         if matches!(res, DialogResult::Yes)
-            && let Some((id, _)) = self.list_view.selected_item()
+            && let Some((id, _)) = self.vaults.selected_item()
+        //TODO
         {
             self.remove_entry(id)
         } else {
