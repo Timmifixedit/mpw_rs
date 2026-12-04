@@ -25,8 +25,8 @@ pub enum Message {
 
 #[derive(Debug, Clone)]
 enum ConfirmedAction {
-    Update,
-    Remove,
+    Update(ItemId, String),
+    Remove(ItemId, String),
     None,
 }
 
@@ -86,7 +86,7 @@ impl Passwords {
                     if name == "" {
                         self.pw_list.remove_entry(id);
                     } else {
-                        self.confirmation_action = ConfirmedAction::Remove;
+                        self.confirmation_action = ConfirmedAction::Remove(id, name.clone());
                         return ConfirmationDialog::new_request(
                             format!("Do you really want to delete the password '{name}'?"),
                             false,
@@ -104,13 +104,11 @@ impl Passwords {
                 let (pw_updated, task) = self.pw_info.update(msg);
                 let mut task = task.map(Message::PwInfo);
                 let mut dialog = DialogStack::default();
-                if pw_updated {
-                    if let Some((_, name)) = self.pw_list.selected_item()
-                        && name == ""
-                    {
-                        task = task.chain(self.spawn_update_pw_task());
+                if pw_updated && let Some((id, name)) = self.pw_list.selected_item() {
+                    if name == "" {
+                        task = task.chain(self.spawn_update_pw_task(id, name.into()));
                     } else {
-                        self.confirmation_action = ConfirmedAction::Update;
+                        self.confirmation_action = ConfirmedAction::Update(id, name.into());
                         dialog.push(
                             ConfirmationDialog::new(
                                 "Please confirm that you want to update the password.".into(),
@@ -148,9 +146,7 @@ impl Passwords {
         )
     }
 
-    fn spawn_update_pw_task(&self) -> Task<Message> {
-        let (id, orig_name) = self.pw_list.selected_item().expect("No selected item");
-        let orig_name = orig_name.to_string();
+    fn spawn_update_pw_task(&self, id: ItemId, orig_name: String) -> Task<Message> {
         let is_new_pw = orig_name == "";
         let new_name = self.pw_info.get_name().to_string();
         let pw = self.pw_info.get_pw().clone();
@@ -183,8 +179,7 @@ impl Passwords {
         )
     }
 
-    fn spawn_remove_pw_task(&mut self) -> Task<Message> {
-        let (id, name) = self.pw_list.selected_item().expect("No selected item");
+    fn spawn_remove_pw_task(&mut self, id: ItemId, name: String) -> Task<Message> {
         let name_clone = name.clone();
         let task = self.vault_handler.run_task(
             move |v| v.delete_password(&name_clone).map_err(|e| e.into()),
@@ -221,12 +216,11 @@ impl Passwords {
     }
 
     pub fn react_to_dialog(&mut self, res: DialogResult) -> Task<Message> {
-        let action = self.confirmation_action.clone();
-        self.confirmation_action = ConfirmedAction::None;
+        let action = std::mem::replace(&mut self.confirmation_action, ConfirmedAction::None);
         if matches!(res, DialogResult::Yes) {
             match action {
-                ConfirmedAction::Update => return self.spawn_update_pw_task(),
-                ConfirmedAction::Remove => return self.spawn_remove_pw_task(),
+                ConfirmedAction::Update(id, name) => return self.spawn_update_pw_task(id, name),
+                ConfirmedAction::Remove(id, name) => return self.spawn_remove_pw_task(id, name),
                 ConfirmedAction::None => {}
             }
         }

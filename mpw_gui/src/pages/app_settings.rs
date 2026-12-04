@@ -1,8 +1,8 @@
+use crate::controls::entry_list;
 use crate::controls::entry_list::{EntryList, Event};
 use crate::controls::list_box::ItemId;
 use crate::controls::vault_details;
 use crate::controls::vault_details::VaultDetailsView;
-use crate::controls::entry_list;
 use crate::dialogs::base::DialogStack;
 use crate::dialogs::confirmation::{ConfirmationDialog, DialogResult};
 use crate::dialogs::message::{MessageDialog, MessageType};
@@ -10,9 +10,9 @@ use crate::pages::login::LoginPage;
 use crate::pages::page::{Page, PageMessage};
 use crate::{dialogs, no_op, pages};
 use iced::Element;
+use iced::Length;
 use iced::Task;
 use iced::widget::{button, column, container};
-use iced::Length;
 use mpw_core::config::get_config_path;
 use mpw_core::path_manager::PathManager;
 use std::path::Path;
@@ -32,6 +32,7 @@ pub struct AppSettingsPage {
     config_file_mutex: Arc<Mutex<()>>,
     vaults: EntryList,
     vault_item_detail: VaultDetailsView,
+    pending_entry: Option<ItemId>,
 }
 
 impl AppSettingsPage {
@@ -42,6 +43,7 @@ impl AppSettingsPage {
             config_file_mutex: Arc::new(().into()),
             vaults,
             vault_item_detail: VaultDetailsView::new(),
+            pending_entry: None,
         }
     }
 
@@ -81,41 +83,39 @@ impl AppSettingsPage {
 
     pub fn update(&mut self, message: Message) -> PageMessage<Message> {
         match message {
-            Message::List(msg) => {
-                match self.vaults.update(msg) {
-                    Event::ItemSelected(_, name) => {
-                        self.vault_item_detail.update_info(
-                            name.clone(),
-                            self.vault_entries
-                                .read()
-                                .expect("path manager lock poisoned")
-                                .get(&name)
-                                .unwrap_or(Path::new(""))
-                                .to_owned(),
-                            self.vault_entries
-                                .read()
-                                .expect("path manager lock poisoned")
-                                .is_default(&name),
-                        );
-                    }
-                    Event::DraftSelected(_) => {
-                        self.vault_item_detail
-                            .update_info("".into(), "".into(), false);
-                    }
-                    Event::RemoveRequested(id, name) => {
-                        return if name == "" {
-                            Ok((None, dialogs![], self.remove_entry(id)))
-                        } else {
-                            ConfirmationDialog::new_request(
-                                //TODO id
-                                format!("Remove vault entry '{name}'?").into(),
-                                false,
-                            )
-                        };
-                    }
-                    Event::None => {}
+            Message::List(msg) => match self.vaults.update(msg) {
+                Event::ItemSelected(_, name) => {
+                    self.vault_item_detail.update_info(
+                        name.clone(),
+                        self.vault_entries
+                            .read()
+                            .expect("path manager lock poisoned")
+                            .get(&name)
+                            .unwrap_or(Path::new(""))
+                            .to_owned(),
+                        self.vault_entries
+                            .read()
+                            .expect("path manager lock poisoned")
+                            .is_default(&name),
+                    );
                 }
-            }
+                Event::DraftSelected(_) => {
+                    self.vault_item_detail
+                        .update_info("".into(), "".into(), false);
+                }
+                Event::RemoveRequested(id, name) => {
+                    return if name == "" {
+                        Ok((None, dialogs![], self.remove_entry(id)))
+                    } else {
+                        self.pending_entry = Some(id);
+                        ConfirmationDialog::new_request(
+                            format!("Remove vault entry '{name}'?").into(),
+                            false,
+                        )
+                    };
+                }
+                Event::None => {}
+            },
             Message::ClosePressed => {
                 let (page, error, task) = LoginPage::new();
                 return Ok((Some(Page::Login(page)), error, task.map(Message::Focus)));
@@ -185,8 +185,7 @@ impl AppSettingsPage {
 
     pub fn react_to_dialog(&mut self, res: DialogResult) -> Task<Message> {
         if matches!(res, DialogResult::Yes)
-            && let Some((id, _)) = self.vaults.selected_item()
-        //TODO
+            && let Some(id) = self.pending_entry.take()
         {
             self.remove_entry(id)
         } else {
