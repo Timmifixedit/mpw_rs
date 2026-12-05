@@ -57,9 +57,10 @@ pub fn current_arg_idx(pos: usize, line: &str) -> usize {
 
 /// Background worker that receives `TmpFileHandle`s and finalizes them sequentially.
 /// This allows filesystem sync/rename/delete operations to run in parallel with vault crypto operations.
+/// All sender clones must be dropped before the worker, so its thread can finish.
 pub struct FinalizerWorker {
-    tx: mpsc::Sender<TmpFileHandle>,
-    _handle: thread::JoinHandle<()>,
+    tx: Option<mpsc::Sender<TmpFileHandle>>,
+    handle: Option<thread::JoinHandle<()>>,
 }
 
 impl FinalizerWorker {
@@ -73,19 +74,63 @@ impl FinalizerWorker {
             }
         });
         Self {
-            tx,
-            _handle: handle,
+            tx: Some(tx),
+            handle: Some(handle),
         }
     }
 
     pub fn sender(&self) -> mpsc::Sender<TmpFileHandle> {
-        self.tx.clone()
+        self.tx.as_ref().unwrap().clone()
+    }
+}
+
+impl Drop for FinalizerWorker {
+    fn drop(&mut self) {
+        drop(self.tx.take());
+        if let Some(handle) = self.handle.take()
+            && handle.join().is_err()
+        {
+            eprintln!("Finalizer worker thread panicked");
+        }
+        
     }
 }
 
 #[cfg(test)]
 mod test {
     use super::*;
+    use std::time::Duration;
+
+    #[test]
+    fn finalizer_drop_closes_channel_and_joins() {
+        let worker = FinalizerWorker::new();
+        let (done_tx, done_rx) = mpsc::channel();
+        thread::spawn(move || {
+            drop(worker);
+            done_tx.send(()).unwrap();
+        });
+        assert!(done_rx.recv_timeout(Duration::from_secs(2)).is_ok());
+    }
+
+    #[test]
+    fn finalizer_drop_waits_for_worker() {
+        let (tx, _rx) = mpsc::channel();
+        let (release_tx, release_rx) = mpsc::channel();
+        let (done_tx, done_rx) = mpsc::channel();
+        let worker = FinalizerWorker {
+            tx: Some(tx),
+            handle: Some(thread::spawn(move || release_rx.recv().unwrap())),
+        };
+        thread::spawn(move || {
+            drop(worker);
+            done_tx.send(()).unwrap();
+        });
+        let returned_early = done_rx.recv_timeout(Duration::from_millis(100)).is_ok();
+        release_tx.send(()).unwrap();
+        assert!(!returned_early, "drop returned before the worker finished");
+        assert!(done_rx.recv_timeout(Duration::from_secs(2)).is_ok());
+    }
+
     #[test]
     fn test_get_arg_index() {
         assert_eq!(current_arg_idx(7, " test one two"), 1);
