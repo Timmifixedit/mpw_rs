@@ -8,6 +8,7 @@ use crate::dialogs::confirmation::{ConfirmationDialog, DialogResult};
 use crate::dialogs::message::{MessageDialog, MessageType};
 use crate::pages::login::LoginPage;
 use crate::pages::page::{Page, PageMessage};
+use crate::util::path_manager_entry::PathManagerEntry;
 use crate::{dialogs, no_op, pages};
 use iced::Element;
 use iced::Length;
@@ -15,7 +16,6 @@ use iced::Task;
 use iced::widget::{button, column, container};
 use mpw_core::config::get_config_path;
 use mpw_core::path_manager::PathManager;
-use std::path::Path;
 use std::sync::{Arc, Mutex, RwLock};
 
 #[derive(Clone)]
@@ -30,14 +30,16 @@ pub enum Message {
 pub struct AppSettingsPage {
     vault_entries: Arc<RwLock<PathManager>>,
     config_file_mutex: Arc<Mutex<()>>,
-    vaults: EntryList,
+    vaults: EntryList<PathManagerEntry>,
     vault_item_detail: PathEntryDetails,
     pending_entry: Option<ItemId>,
 }
 
 impl AppSettingsPage {
     pub fn new(vault_entries: PathManager) -> Self {
-        let vaults = EntryList::new(vault_entries.names().map(|s| s.to_string()));
+        let vaults = EntryList::new(vault_entries.iter().map(|(name, path)| {
+            PathManagerEntry::new(name.clone(), path.clone(), vault_entries.is_default(name))
+        }));
         Self {
             vault_entries: Arc::new(vault_entries.into()),
             config_file_mutex: Arc::new(().into()),
@@ -84,37 +86,26 @@ impl AppSettingsPage {
     pub fn update(&mut self, message: Message) -> PageMessage<Message> {
         match message {
             Message::List(msg) => match self.vaults.update(msg) {
-                Event::ItemSelected(_, name) => {
-                    self.vault_item_detail.update_info(
-                        name.clone(),
-                        self.vault_entries
-                            .read()
-                            .expect("path manager lock poisoned")
-                            .get(&name)
-                            .unwrap_or(Path::new(""))
-                            .to_owned(),
-                        self.vault_entries
-                            .read()
-                            .expect("path manager lock poisoned")
-                            .is_default(&name),
-                    );
+                Event::ItemSelected(id) if let Some(entry) = self.vaults.get_item(id).cloned() => {
+                    self.vault_item_detail.update_from_info(entry);
                 }
                 Event::DraftSelected(_) => {
                     self.vault_item_detail
-                        .update_info("".into(), "".into(), false);
+                        .update_from_info(PathManagerEntry::default());
                 }
-                Event::RemoveRequested(id, name) => {
-                    return if name == "" {
+                Event::RemoveRequested(id) if let Some(entry) = self.vaults.get_item(id) => {
+                    return if entry.name == "" {
                         Ok((None, dialogs![], self.remove_entry(id)))
                     } else {
                         self.pending_entry = Some(id);
                         ConfirmationDialog::new_request(
-                            format!("Remove vault entry '{name}'?").into(),
+                            format!("Remove vault entry '{}'?", entry.name).into(),
                             false,
                         )
                     };
                 }
                 Event::None => {}
+                _ => {}
             },
             Message::ClosePressed => {
                 let (page, error, task) = LoginPage::new();
@@ -122,16 +113,19 @@ impl AppSettingsPage {
             }
             Message::DetailView(msg) => {
                 if self.vault_item_detail.update(msg) {
-                    let (id, orig_name) = self.vaults.selected_item().expect("No selected item");
-                    if orig_name == self.vault_item_detail.get_name() {
+                    let (id, orig_entry) = self.vaults.selected_item().expect("No selected item");
+                    if orig_entry.name == self.vault_item_detail.get_name() {
                         self.vault_entries
                             .write()
                             .expect("path manager lock poisoned")
-                            .update(orig_name, self.vault_item_detail.get_path().into())?;
+                            .update(&orig_entry.name, self.vault_item_detail.get_path().into())?;
                         self.vault_entries
                             .write()
                             .expect("path manager lock poisoned")
-                            .update_default(orig_name, self.vault_item_detail.is_default())?;
+                            .update_default(
+                                &orig_entry.name,
+                                self.vault_item_detail.is_default(),
+                            )?;
                     } else {
                         self.vault_entries
                             .write()
@@ -144,9 +138,9 @@ impl AppSettingsPage {
                         self.vault_entries
                             .write()
                             .expect("path manager lock poisoned")
-                            .remove(orig_name);
+                            .remove(&orig_entry.name);
                         self.vaults
-                            .update_entry(id, self.vault_item_detail.get_name().to_string());
+                            .update_entry(id, self.vault_item_detail.to_entry());
                     }
                     return Ok((None, dialogs![], self.save_entries()));
                 }
@@ -167,12 +161,12 @@ impl AppSettingsPage {
         let need_write = self
             .vaults
             .get_item(id)
-            .is_some_and(|name| !name.is_empty());
-        if let Some(name) = self.vaults.get_item(id) {
+            .is_some_and(|entry| !entry.name.is_empty());
+        if let Some(entry) = self.vaults.get_item(id) {
             self.vault_entries
                 .write()
                 .expect("path manager lock poisoned")
-                .remove(name);
+                .remove(&entry.name);
         }
 
         self.vaults.remove_entry(id);

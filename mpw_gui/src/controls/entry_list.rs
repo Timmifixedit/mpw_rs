@@ -12,19 +12,19 @@ pub enum Message {
 }
 
 pub enum Event {
-    ItemSelected(ItemId, String),
+    ItemSelected(ItemId),
     DraftSelected(ItemId),
-    RemoveRequested(ItemId, String),
+    RemoveRequested(ItemId),
     None,
 }
 
-pub struct EntryList {
-    items: ListBox<String>,
+pub struct EntryList<T: AsRef<str> + Default> {
+    items: ListBox<T>,
     search: String,
 }
 
-impl EntryList {
-    pub fn new(items: impl IntoIterator<Item = String>) -> Self {
+impl<T: AsRef<str> + Default> EntryList<T> {
+    pub fn new(items: impl IntoIterator<Item = T>) -> Self {
         Self {
             items: ListBox::new(items),
             search: String::new(),
@@ -84,22 +84,20 @@ impl EntryList {
                 self.items.update(msg);
                 self.items
                     .selected_item()
-                    .map_or(Event::None, |(id, name)| {
-                        Event::ItemSelected(id, name.clone())
-                    })
+                    .map_or(Event::None, |(id, name)| Event::ItemSelected(id))
             }
             Message::AddPressed => {
                 let id = self
                     .items
                     .get_empty()
-                    .unwrap_or_else(|| self.items.add_item("".into()));
+                    .unwrap_or_else(|| self.items.add_item(T::default()));
                 self.select_new(id);
                 Event::DraftSelected(id)
             }
-            Message::RemovePressed => self.items.selected_item().map_or_else(
-                || Event::None,
-                |(id, name)| Event::RemoveRequested(id, name.clone()),
-            ),
+            Message::RemovePressed => self
+                .items
+                .selected_item()
+                .map_or_else(|| Event::None, |(id, name)| Event::RemoveRequested(id)),
             Message::SearchChanged(search) => {
                 self.search = search;
                 Event::None
@@ -107,11 +105,11 @@ impl EntryList {
         }
     }
 
-    pub fn selected_item(&self) -> Option<(ItemId, &String)> {
+    pub fn selected_item(&self) -> Option<(ItemId, &T)> {
         self.items.selected_item()
     }
 
-    pub fn update_entry(&mut self, id: ItemId, item: String) {
+    pub fn update_entry(&mut self, id: ItemId, item: T) {
         self.items.update_entry(id, item);
     }
 
@@ -119,7 +117,7 @@ impl EntryList {
         self.items.unselect();
     }
 
-    pub fn get_item(&self, id: ItemId) -> Option<&String> {
+    pub fn get_item(&self, id: ItemId) -> Option<&T> {
         self.items.get_item(id)
     }
 
@@ -127,7 +125,7 @@ impl EntryList {
         self.items.remove_entry(id);
     }
 
-    pub fn set_content(&mut self, content: Vec<String>) {
+    pub fn set_content(&mut self, content: Vec<T>) {
         self.items.set_content(content);
     }
 }

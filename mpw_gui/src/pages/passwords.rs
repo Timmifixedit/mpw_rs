@@ -32,7 +32,7 @@ enum ConfirmedAction {
 
 pub struct Passwords {
     vault_handler: VaultHandler,
-    pw_list: EntryList,
+    pw_list: EntryList<String>,
     pw_info: PasswordDetails,
     confirmation_action: ConfirmedAction,
 }
@@ -72,25 +72,33 @@ impl Passwords {
     pub fn update(&mut self, message: Message) -> PageMessage<Message> {
         match message {
             Message::List(msg) => match self.pw_list.update(msg) {
-                Event::ItemSelected(_, name) => {
-                    if name == "" {
-                        self.pw_info.update_info("".into(), "".into(), "".into());
-                    } else {
-                        return Ok((None, dialogs![], self.spawn_retrieve_pw_task(name.clone())));
+                Event::ItemSelected(id) => {
+                    if let Some(name) = self.pw_list.get_item(id) {
+                        if name == "" {
+                            self.pw_info.update_info("".into(), "".into(), "".into());
+                        } else {
+                            return Ok((
+                                None,
+                                dialogs![],
+                                self.spawn_retrieve_pw_task(name.clone()),
+                            ));
+                        }
                     }
                 }
                 Event::DraftSelected(_) => {
                     self.pw_info.update_info("".into(), "".into(), "".into());
                 }
-                Event::RemoveRequested(id, name) => {
-                    if name == "" {
-                        self.pw_list.remove_entry(id);
-                    } else {
-                        self.confirmation_action = ConfirmedAction::Remove(id, name.clone());
-                        return ConfirmationDialog::new_request(
-                            format!("Do you really want to delete the password '{name}'?"),
-                            false,
-                        );
+                Event::RemoveRequested(id) => {
+                    if let Some(name) = self.pw_list.get_item(id) {
+                        if name == "" {
+                            self.pw_list.remove_entry(id);
+                        } else {
+                            self.confirmation_action = ConfirmedAction::Remove(id, name.clone());
+                            return ConfirmationDialog::new_request(
+                                format!("Do you really want to delete the password '{name}'?"),
+                                false,
+                            );
+                        }
                     }
                 }
                 Event::None => {}

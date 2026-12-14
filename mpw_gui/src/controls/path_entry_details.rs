@@ -1,3 +1,4 @@
+use crate::util::path_manager_entry::PathManagerEntry;
 use iced::widget::{button, checkbox, column, container, row, space, text, text_input};
 use iced::{Alignment, Element, Length};
 use rfd::FileDialog;
@@ -111,6 +112,10 @@ impl PathEntryDetails {
         self.modified = false;
     }
 
+    pub fn update_from_info(&mut self, entry: PathManagerEntry) {
+        self.update_info(entry.name, entry.path, entry.is_default);
+    }
+
     pub fn get_name(&self) -> &str {
         &self.name
     }
@@ -121,5 +126,13 @@ impl PathEntryDetails {
 
     pub fn is_default(&self) -> bool {
         self.is_default
+    }
+
+    pub fn to_entry(&self) -> PathManagerEntry {
+        PathManagerEntry {
+            name: self.name.clone(),
+            path: self.path.clone(),
+            is_default: self.is_default,
+        }
     }
 }

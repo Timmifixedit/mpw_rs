@@ -413,6 +413,10 @@ impl Vault {
         self.file_list.list_entries(show_path, search_string, false)
     }
 
+    pub fn get_file_list(&self) -> &PathManager {
+        &self.file_list
+    }
+
     fn pw_name_to_path(&self, name: &str) -> (PathBuf, PathBuf) {
         (
             self.working_dir
