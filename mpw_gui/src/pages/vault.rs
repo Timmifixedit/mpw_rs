@@ -4,7 +4,7 @@ use crate::pages::login::LoginPage;
 use crate::pages::page::{Page, PageMessage};
 use crate::pages::passwords::Passwords;
 use crate::pages::vault_settings::VaultSettingsPage;
-use crate::pages::{passwords, vault_settings};
+use crate::pages::{files, passwords, vault_settings};
 use crate::util::vault_handler::VaultHandler;
 use crate::{dialogs, map_message, no_op, pages};
 use iced::widget::{button, column, container, opaque, space, stack};
@@ -12,6 +12,7 @@ use iced::{Color, Element, Length, Task};
 use iced_aw::TabLabel;
 use iced_aw::tabs::Tabs;
 use mpw_core::vault::Vault;
+use crate::pages::files::FilesPage;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Tab {
@@ -23,6 +24,7 @@ enum Tab {
 #[derive(Clone)]
 pub enum Message {
     PwPage(passwords::Message),
+    FilesPage(files::Message),
     SettingsPage(vault_settings::Message),
     TabSelected(Tab),
     LockPressed,
@@ -34,6 +36,7 @@ pub enum Message {
 pub struct VaultPage {
     active_tab: Tab,
     pw_page: Passwords,
+    files_page: FilesPage,
     settings_page: VaultSettingsPage,
     vault_handler: VaultHandler,
     shutting_down: bool,
@@ -48,6 +51,7 @@ impl VaultPage {
             Self {
                 active_tab: Tab::Passwords,
                 pw_page,
+                files_page: FilesPage::new(vault_handler.clone()),
                 settings_page: VaultSettingsPage::new(vault_handler.clone()),
                 vault_handler,
                 shutting_down: false,
@@ -63,6 +67,11 @@ impl VaultPage {
                 Tab::Passwords,
                 TabLabel::Text("Passwords".into()),
                 self.pw_page.view().map(Message::PwPage),
+            )
+            .push(
+                Tab::Files,
+                TabLabel::Text("Files".into()),
+                self.files_page.view().map(Message::FilesPage),
             )
             .push(
                 Tab::Settings,
@@ -116,6 +125,9 @@ impl VaultPage {
             Message::PwPage(msg) => {
                 map_message!(self.pw_page.update(msg), Message::PwPage)
             }
+            Message::FilesPage(msg) => {
+                map_message!(self.files_page.update(msg), Message::FilesPage)
+            }
             Message::TabSelected(tab) => {
                 self.active_tab = tab;
                 no_op!()
@@ -126,7 +138,7 @@ impl VaultPage {
             Message::LockPressed => {
                 let lock_task = self.vault_handler.run_heavy_task_mut(
                     |v| {
-                        v.lock::<fn(_), fn(&_, _, _)>(None, None, None) // TODO
+                        v.lock::<fn(_), fn(&_, _, _)>(None, None, None) // TODO progress etc
                             .map_err(|e| e.into())
                     },
                     Some("__vault_lock__"),
