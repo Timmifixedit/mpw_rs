@@ -71,7 +71,7 @@ pub enum VaultError {
     PathManagerError(#[from] PathManagerError),
 }
 
-#[derive(thiserror::Error, Debug)]
+#[derive(thiserror::Error, Debug, Default)]
 pub struct VaultErrorStack {
     pub errors: Vec<VaultError>,
 }
