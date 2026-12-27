@@ -1,5 +1,6 @@
 use crate::dialogs::base::DialogStack;
 use crate::dialogs::message::{MessageDialog, MessageType};
+use crate::pages::files::FilesPage;
 use crate::pages::login::LoginPage;
 use crate::pages::page::{Page, PageMessage};
 use crate::pages::passwords::Passwords;
@@ -11,8 +12,7 @@ use iced::widget::{button, column, container, opaque, space, stack};
 use iced::{Color, Element, Length, Task};
 use iced_aw::TabLabel;
 use iced_aw::tabs::Tabs;
-use mpw_core::vault::Vault;
-use crate::pages::files::FilesPage;
+use mpw_core::vault::{Vault, VaultErrorStack};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Tab {
@@ -138,8 +138,17 @@ impl VaultPage {
             Message::LockPressed => {
                 let lock_task = self.vault_handler.run_heavy_task_mut(
                     |v| {
-                        v.lock::<fn(_), fn(&_, _, _)>(None, None, None) // TODO progress etc
-                            .map_err(|e| e.into())
+                        let config_res = v
+                            .write_file_list()
+                            .map_err(|e| -> VaultErrorStack { e.into() });
+                        let lock_res = v.lock::<fn(_), fn(&_, _, _)>(None, None, None); // TODO progress etc
+                        let mut combined = config_res.err().unwrap_or_default();
+                        let _ = combined.append_if_error(lock_res);
+                        if combined.empty() {
+                            Ok(())
+                        } else {
+                            Err(combined.into())
+                        }
                     },
                     Some("__vault_lock__"),
                     Message::LockingFinished,
