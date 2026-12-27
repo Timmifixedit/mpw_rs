@@ -228,12 +228,12 @@ impl Passwords {
         let action = std::mem::replace(&mut self.confirmation_action, ConfirmedAction::None);
         if matches!(res, DialogResult::Yes) {
             match action {
-                ConfirmedAction::Update(id, name) => return self.spawn_update_pw_task(id, name),
-                ConfirmedAction::Remove(id, name) => return self.spawn_remove_pw_task(id, name),
-                ConfirmedAction::None => {}
+                ConfirmedAction::Update(id, name) => self.spawn_update_pw_task(id, name),
+                ConfirmedAction::Remove(id, name) => self.spawn_remove_pw_task(id, name),
+                ConfirmedAction::None => Task::none()
             }
+        } else {
+            Task::none()
         }
-
-        Task::none()
     }
 }

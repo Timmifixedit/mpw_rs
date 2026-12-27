@@ -2,7 +2,7 @@ use crate::util::path_manager_entry::PathManagerEntry;
 use iced::widget::{button, checkbox, column, container, row, space, text, text_input};
 use iced::{Alignment, Element, Length};
 use rfd::FileDialog;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone)]
 pub enum Message {
@@ -120,7 +120,7 @@ impl PathEntryDetails {
         &self.name
     }
 
-    pub fn get_path(&self) -> &PathBuf {
+    pub fn get_path(&self) -> &Path {
         &self.path
     }
 
