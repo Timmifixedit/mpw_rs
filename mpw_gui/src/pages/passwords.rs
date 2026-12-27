@@ -1,4 +1,4 @@
-use crate::controls::entry_list::{EntryList, Event};
+use crate::controls::entry_list::{EntryList, Event, visible_if_selected};
 use crate::controls::list_box::ItemId;
 use crate::controls::pw_details::PasswordDetails;
 use crate::controls::{entry_list, pw_details};
@@ -60,9 +60,10 @@ impl Passwords {
     }
 
     pub fn view(&self) -> Element<'_, Message> {
-        let list_column = self
-            .pw_list
-            .view(self.pw_info.view().map(Message::PwInfo), Message::List);
+        let list_column = self.pw_list.view(
+            visible_if_selected(self.pw_info.view().map(Message::PwInfo)),
+            Message::List,
+        );
         container(list_column)
             .width(Length::Fill)
             .height(Length::Fill)

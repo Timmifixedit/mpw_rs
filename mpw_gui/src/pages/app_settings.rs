@@ -1,5 +1,5 @@
 use crate::controls::entry_list;
-use crate::controls::entry_list::{EntryList, Event};
+use crate::controls::entry_list::{EntryList, Event, visible_if_selected};
 use crate::controls::list_box::ItemId;
 use crate::controls::path_entry_details;
 use crate::controls::path_entry_details::PathEntryDetails;
@@ -51,7 +51,7 @@ impl AppSettingsPage {
 
     pub fn view(&self) -> Element<'_, Message> {
         let list_column = self.vaults.view(
-            self.vault_item_detail.view(true).map(Message::DetailView),
+            visible_if_selected(self.vault_item_detail.view(true).map(Message::DetailView)),
             Message::List,
         );
         container(column![

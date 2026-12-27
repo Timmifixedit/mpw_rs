@@ -29,7 +29,7 @@ impl MessageType {
 #[derive(Debug, Clone)]
 pub struct MessageDialog {
     content: text_editor::Content,
-    m_type: MessageType,
+    pub m_type: MessageType,
 }
 
 impl From<VaultErrorStack> for MessageDialog {

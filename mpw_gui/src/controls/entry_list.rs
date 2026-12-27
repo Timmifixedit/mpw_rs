@@ -33,7 +33,7 @@ impl<T: AsRef<str> + Default> EntryList<T> {
 
     pub fn view<'a, M: Clone + 'a>(
         &'a self,
-        details: Element<'a, M>,
+        details: impl FnOnce(bool) -> Element<'a, M>,
         message_wrapper: fn(Message) -> M,
     ) -> Element<'a, M> {
         container(
@@ -58,11 +58,7 @@ impl<T: AsRef<str> + Default> EntryList<T> {
                             .map(move |msg| message_wrapper(Message::ListBox(msg)))
                     )
                     .width(Length::FillPortion(2)),
-                    if self.items.selected_item().is_some() {
-                        container(details)
-                    } else {
-                        container(space()).width(Length::FillPortion(1)).into()
-                    }
+                    container(details(self.items.selected_item().is_some()))
                 ]
                 .spacing(20)
                 .align_y(Alignment::Start)
@@ -127,5 +123,18 @@ impl<T: AsRef<str> + Default> EntryList<T> {
 
     pub fn set_content(&mut self, content: Vec<T>) {
         self.items.set_content(content);
+    }
+}
+
+pub fn visible_if_selected<'a, M: 'a>(
+    element: Element<'a, M>,
+) -> impl FnOnce(bool) -> Element<'a, M> {
+    move |visible| {
+        if visible {
+            container(element)
+        } else {
+            container(space()).width(Length::FillPortion(1))
+        }
+        .into()
     }
 }
