@@ -27,12 +27,12 @@ impl MessageType {
 }
 
 #[derive(Debug, Clone)]
-pub struct MessageDialog {
-    content: text_editor::Content,
+pub struct MessageDialogContent {
+    content: String,
     pub m_type: MessageType,
 }
 
-impl From<VaultErrorStack> for MessageDialog {
+impl From<VaultErrorStack> for MessageDialogContent {
     fn from(value: VaultErrorStack) -> Self {
         use VaultError::*;
         let mut message = String::new();
@@ -55,7 +55,29 @@ impl From<VaultErrorStack> for MessageDialog {
                 m_type.aggregate(m);
             });
 
-        MessageDialog::new(message, m_type)
+        Self {
+            content: message,
+            m_type,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct MessageDialog {
+    content: text_editor::Content,
+    pub m_type: MessageType,
+}
+
+impl From<MessageDialogContent> for MessageDialog {
+    fn from(value: MessageDialogContent) -> Self {
+        MessageDialog::new(value.content, value.m_type)
+    }
+}
+
+impl From<VaultErrorStack> for MessageDialog {
+    fn from(value: VaultErrorStack) -> Self {
+        let content: MessageDialogContent = value.into();
+        content.into()
     }
 }
 
