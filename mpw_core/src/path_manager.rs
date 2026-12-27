@@ -290,9 +290,11 @@ impl PathManager {
     /// * `key`: name of the entry
     /// * `value`: path to the entry
     /// * `default`: if true, the entry is set as default
+    /// # Returns
+    /// * `PathBuf`: old path of the entry
     /// # Errors
     /// * `EntryManagerError`: if the entry does not exist or the path does not exist
-    pub fn update(&mut self, key: &str, value: PathBuf) -> Result<(), PathManagerError> {
+    pub fn update(&mut self, key: &str, value: PathBuf) -> Result<PathBuf, PathManagerError> {
         let entry = self
             .entries
             .get_mut(key)
@@ -302,8 +304,8 @@ impl PathManager {
             return Err(PathManagerError::InvalidPath);
         }
 
-        *entry = abs_path.unwrap();
-        Ok(())
+        let old = std::mem::replace(entry, abs_path.unwrap());
+        Ok(old)
     }
 
     /// Removes an entry.
@@ -515,7 +517,10 @@ mod tests {
     fn test_update() {
         let file = NamedTempFile::new().unwrap();
         let mut pm = PathManager::new(generate_data());
-        pm.update("test0", file.path().to_owned()).unwrap();
+        assert_eq!(
+            pm.update("test0", file.path().to_owned()).unwrap(),
+            PathBuf::from("value test0")
+        );
         assert_eq!(pm.get("test0").unwrap(), file.path());
         assert!(pm.update("test0", PathBuf::from("bla")).is_err());
         assert!(pm.update("bla", file.path().to_owned()).is_err());

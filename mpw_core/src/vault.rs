@@ -717,6 +717,9 @@ impl Vault {
     }
 
     pub fn rename_fs_entry(&mut self, old_name: &str, new_name: String) -> Result<(), VaultError> {
+        if old_name == new_name {
+            return Ok(());
+        }
         assert_valid_name(&new_name)?;
         let entry = self
             .file_list
@@ -726,9 +729,34 @@ impl Vault {
             ))?
             .to_owned();
 
-        self.file_list.remove(old_name);
         self.file_list.add(new_name, entry, false)?;
+        self.file_list.remove(old_name);
         Ok(())
+    }
+
+    pub fn update_fs_entry<F, P>(
+        &mut self,
+        name: &str,
+        path: PathBuf,
+        finalizer: Option<F>,
+        progress: Option<P>,
+        cancel: Option<&AtomicBool>,
+    ) -> Result<(), VaultErrorStack>
+    where
+        F: FnMut(TmpFileHandle),
+        P: FnMut(&Path, usize, usize),
+    {
+        if self.file_list.get(name).is_some_and(|p| p == path) {
+            return Ok(());
+        }
+
+        let old_path = self
+            .file_list
+            .update(name, path)
+            .map_err(VaultError::PathManagerError)?;
+        let tmp_name = format!("__{}_tmp_for_removal__", name);
+        self.add_fs_entry(old_path, tmp_name.clone())?;
+        self.remove_fs_entry(&tmp_name, finalizer, progress, cancel)
     }
 
     pub fn rename_password(&self, old_name: &str, new_name: &str) -> Result<(), VaultError> {
