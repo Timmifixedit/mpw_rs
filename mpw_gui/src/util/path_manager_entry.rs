@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub struct PathManagerEntry {
     pub name: String,
     pub path: PathBuf,

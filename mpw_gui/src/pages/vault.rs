@@ -219,7 +219,9 @@ impl VaultPage {
             Tab::Passwords => {
                 return self.pw_page.react_to_dialog(res).map(Message::PwPage);
             }
-            Tab::Files => {}
+            Tab::Files => {
+                return self.files_page.react_to_dialog(res).map(Message::FilesPage);
+            }
             Tab::Settings => {}
         }
 
