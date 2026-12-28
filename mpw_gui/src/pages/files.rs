@@ -59,6 +59,15 @@ impl FileOp {
             }
         }
     }
+
+    fn description(&self, job_name: &str) -> String {
+        match self {
+            FileOp::Encrypt => format!("Encrypting {}", job_name),
+            FileOp::Decrypt => format!("Decrypting {}", job_name),
+            FileOp::Release => format!("Releasing {}", job_name),
+            FileOp::Update(_) => format!("Releasing previous items of {}", job_name),
+        }
+    }
 }
 
 pub struct FilesPage {
@@ -169,7 +178,9 @@ impl FilesPage {
     }
 
     fn spawn_file_task(&mut self, entry_name: String, operation: FileOp) -> Task<Message> {
-        let job_id = self.progress_panel.new_job(entry_name.clone());
+        let job_id = self
+            .progress_panel
+            .new_job(operation.description(&entry_name));
         let name_clone = entry_name.clone();
         self.vault_handler.run_heavy_task_with_progress(
             move |v, progress| {
