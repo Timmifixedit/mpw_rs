@@ -251,6 +251,38 @@ impl PathManager {
         self.default = None;
     }
 
+    /// Checks whether a given key-value-pair can be inserted
+    /// * `key`: name of the entry
+    /// * `value`: path to the entry
+    /// it can be inserted
+    /// # Returns
+    /// Nothing if the key-value-pair can be inserted
+    /// # Errors
+    /// * `PathManagerError`: if key is invalid, key already exists or path is invalid
+    pub fn check_data(
+        &self,
+        key: Option<&str>,
+        path: Option<&Path>,
+    ) -> Result<(), PathManagerError> {
+        if let Some(key) = key {
+            if key.is_empty() {
+                return Err(PathManagerError::EmptyName);
+            }
+
+            if self.get(&key).is_some() {
+                return Err(PathManagerError::EntryExists(key.to_string()));
+            }
+        }
+
+        if let Some(path) = path {
+            let abs_path = std::fs::canonicalize(path);
+            if !path.exists() || abs_path.is_err() {
+                return Err(PathManagerError::InvalidPath);
+            }
+        }
+        Ok(())
+    }
+
     /// Adds a new entry.
     /// # Parameters
     /// * `key`: name of the entry
