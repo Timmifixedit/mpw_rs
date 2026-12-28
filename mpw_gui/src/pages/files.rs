@@ -126,7 +126,16 @@ impl FilesPage {
                 Event::DraftSelected(_) => {
                     self.file_info.update_from_info(PathManagerEntry::default());
                 }
-                Event::RemoveRequested(_) => {}
+                Event::RemoveRequested(id) => {
+                    let entry = self.file_list.get_item(id).expect("no selected item");
+                    let msg = format!(
+                        "Removing '{}' will decrypt '{}'. Do you want to proceed?",
+                        entry.name,
+                        entry.path.display()
+                    );
+                    self.confirmation_action = ConfirmationAction::Remove(id, entry.name.clone());
+                    return ConfirmationDialog::new_request(msg, false);
+                }
                 Event::None => {}
             },
             Message::Details(msg) => {
@@ -220,7 +229,10 @@ impl FilesPage {
                     self.file_list.update_entry(id, new_entry);
                     self.spawn_file_task(name, FileOp::Update(new_path))
                 }
-                ConfirmationAction::Remove(id, name) => Task::none(),
+                ConfirmationAction::Remove(id, name) => {
+                    self.file_list.remove_entry(id);
+                    self.spawn_file_task(name, FileOp::Release)
+                }
             }
         } else {
             Task::none()
