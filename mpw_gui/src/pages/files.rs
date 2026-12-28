@@ -156,6 +156,20 @@ impl FilesPage {
                     let original = original.clone();
                     let is_rename = original.name != self.file_info.get_name();
                     let is_path_change = original.path != self.file_info.get_path();
+                    self.vault_handler.blocking_operation(|v| {
+                        v.get_file_list().check_data(
+                            if is_rename {
+                                Some(self.file_info.get_name())
+                            } else {
+                                None
+                            },
+                            if is_path_change {
+                                Some(self.file_info.get_path())
+                            } else {
+                                None
+                            },
+                        )
+                    })?;
                     if is_rename {
                         self.vault_handler.blocking_operation_mut(|v| {
                             v.rename_fs_entry(&original.name, self.file_info.get_name().to_string())
